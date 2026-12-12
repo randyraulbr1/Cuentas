@@ -8,7 +8,7 @@ const fmt2 = (n) => (isFinite(Number(n)) ? Number(n) : 0).toLocaleString(LANG ==
 
 const fmt10 = (n) => (Math.round((isFinite(n) ? n : 0) / 10) * 10).toLocaleString(LANG === "es" ? "es-ES" : "en-US", { maximumFractionDigits: 0 });
 
-const APP_VERSION = "v184";
+const APP_VERSION = "v185";
 const BUILD_DATE = "12/12 UTC";
 
 let uidCounter = 1;
@@ -68,6 +68,16 @@ function puedeElegirArchivo() {
   if (!isAndroidShell()) return true;
   const m = String(navigator.userAgent || "").match(/305SaveAndroid\/(\d+)\.(\d+)/);
   return !!m && (Number(m[1]) > 0 || Number(m[2]) >= 3);
+}
+
+function versionAndroid() {
+  const m = String(navigator.userAgent || "").match(/305SaveAndroid\/(\d+)\.(\d+)/);
+  return m ? Number(m[1]) * 100 + Number(m[2]) : 0;
+}
+
+// Desde la app Android 0.4, cambiar el PIN pide el actual y no borra datos.
+function pinCambiaSinBorrar() {
+  return isAndroidShell() && versionAndroid() >= 4;
 }
 
 const monthLabel = (key) => { const p = key.split("-").map(Number); const arr = LANG === "es" ? MESES_ES : MESES_EN; return arr[p[1] - 1] + " " + p[0]; };

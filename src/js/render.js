@@ -384,7 +384,9 @@ function renderOpcionesTab() {
   if (isAndroidShell()) {
     h += '<p class="hint" style="margin:2px 0 0;">' + (LANG === "es" ? "Ya la protege el PIN y la huella nativos de la app." : "Already protected by the app's native PIN and biometrics.") + '</p>';
     h += '<button class="pill-btn" style="margin-top:10px;" data-action="requestChangePinNative">' + (LANG === "es" ? "Cambiar PIN" : "Change PIN") + '</button>';
-    h += '<p class="hint" style="margin-top:5px;">' + (LANG === "es" ? "Cambiar el PIN borra por seguridad todos los datos guardados en este teléfono. Copia un respaldo antes (abajo, en Datos)." : "Changing the PIN wipes all data stored on this phone for security. Copy a backup first (below, under Data).") + '</p>';
+    if (state.pinMsg) h += '<p class="hint" style="margin-top:5px;color:var(--text);font-weight:600;">' + esc(state.pinMsg) + '</p>';
+    else if (pinCambiaSinBorrar()) h += '<p class="hint" style="margin-top:5px;">' + (LANG === "es" ? "Te pide el PIN actual y luego el nuevo. Tus datos se quedan como están." : "It asks for your current PIN, then the new one. Your data stays as it is.") + '</p>';
+    else h += '<p class="hint" style="margin-top:5px;">' + (LANG === "es" ? "En esta versión de la app, cambiar el PIN borra los datos del teléfono. Instala el APK nuevo para cambiarlo sin borrar nada, o copia un respaldo antes (abajo, en Datos)." : "In this app version, changing the PIN wipes the phone's data. Install the new APK to change it without wiping, or copy a backup first (below, under Data).") + '</p>';
   } else {
   const pinSetupLen = String(state.pinSetupInput || "").length;
   h += '<div class="pin-setup-row compact"><input aria-label="' + (LANG === "es" ? "PIN de 6 dígitos" : "6-digit PIN") + '" id="pin-setup-input" data-scope="pinSetup" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="new-password" placeholder="\u2022\u2022\u2022\u2022\u2022\u2022" value="' + esc(state.pinSetupInput) + '">';

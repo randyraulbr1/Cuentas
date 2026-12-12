@@ -19,7 +19,6 @@ import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
-import android.webkit.WebStorage;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
@@ -61,6 +60,8 @@ public class MainActivity extends FragmentActivity {
     private boolean unlocked = false;
     private boolean biometricPromptShowing = false;
     private boolean showPinDigits = false;
+    // 0 = normal, 1 = pidiendo PIN actual, 2 = nuevo PIN + confirmacion
+    private int changeStage = 0;
     private static final int FILE_CHOOSER_REQUEST = 4305;
     private ValueCallback<Uri[]> fileCallback;
 
@@ -225,7 +226,19 @@ public class MainActivity extends FragmentActivity {
         });
         page.addView(primaryButton, linear(-1, dp(48), 0, 0, 0, dp(10)));
 
-        if (unlockMode && biometricsAvailable()) {
+        if (changeStage > 0) {
+            Button cancel = new Button(this);
+            cancel.setText("Cancelar");
+            cancel.setTextColor(TEXT);
+            cancel.setTextSize(13);
+            cancel.setAllCaps(false);
+            android.graphics.drawable.GradientDrawable cancelBg = rounded(CARD, dp(14));
+            cancelBg.setStroke(dp(1), Color.rgb(214, 214, 218));
+            cancel.setBackground(cancelBg);
+            cancel.setStateListAnimator(null); cancel.setElevation(0);
+            cancel.setOnClickListener(v -> finishChangePin(false));
+            page.addView(cancel, linear(-1, dp(44), 0, 0, 0, 0));
+        } else if (unlockMode && biometricsAvailable()) {
             boolean bioEnabled = prefs.getBoolean(KEY_BIOMETRIC, false);
             Button bio = new Button(this);
             bio.setText(bioEnabled ? "Usar huella o rostro" : "Activar huella o rostro");
@@ -266,7 +279,12 @@ public class MainActivity extends FragmentActivity {
     private void eraseDigit() {
         if (!entered.isEmpty()) entered = entered.substring(0, entered.length() - 1);
         updateDots();
-        subtitle.setText(firstPin == null ? (hasPin() ? "PIN local de 6 d\u00edgitos" : "Crea un PIN de 6 números") : "Confirma el mismo PIN");
+        String hint;
+        if (changeStage == 1) hint = "Escribe tu PIN actual";
+        else if (firstPin != null) hint = "Confirma el mismo PIN";
+        else if (changeStage == 2) hint = "Escribe tu PIN nuevo de 6 n\u00fameros";
+        else hint = hasPin() ? "PIN local de 6 d\u00edgitos" : "Crea un PIN de 6 números";
+        subtitle.setText(hint);
         subtitle.setTextColor(MUTED);
     }
 
@@ -290,14 +308,14 @@ public class MainActivity extends FragmentActivity {
             entered = "";
             title.setText("Confirma tu PIN");
             subtitle.setText("Escríbelo nuevamente");
-            primaryButton.setText("Guardar y entrar");
+            primaryButton.setText(changeStage == 2 ? "Guardar PIN" : "Guardar y entrar");
             updateDots();
             return;
         }
         if (!firstPin.equals(entered)) {
             entered = "";
             firstPin = null;
-            title.setText("Protege tu dinero");
+            title.setText(changeStage == 2 ? "PIN nuevo" : "Protege tu dinero");
             subtitle.setText("Los PIN no coinciden. Comienza otra vez.");
             subtitle.setTextColor(Color.rgb(200, 40, 40));
             primaryButton.setText("Continuar");
@@ -307,6 +325,7 @@ public class MainActivity extends FragmentActivity {
         prefs.edit().putString(KEY_PIN, sha256(entered))
             .putInt(KEY_ATTEMPTS, 0).remove(KEY_LOCK_UNTIL).apply();
         entered = "";
+        if (changeStage == 2) { finishChangePin(true); return; }
         if (biometricsAvailable()) showBiometric(true, true);
         else openApp();
     }
@@ -321,6 +340,13 @@ public class MainActivity extends FragmentActivity {
         }
         if (sha256(entered).equals(prefs.getString(KEY_PIN, ""))) {
             prefs.edit().putInt(KEY_ATTEMPTS, 0).remove(KEY_LOCK_UNTIL).apply();
+            if (changeStage == 1) {
+                changeStage = 2;
+                firstPin = null;
+                entered = "";
+                buildKeypad("PIN nuevo", "Escribe tu PIN nuevo de 6 n\u00fameros", "Continuar", false);
+                return;
+            }
             openApp();
             return;
         }
@@ -409,7 +435,7 @@ public class MainActivity extends FragmentActivity {
         settings.setJavaScriptCanOpenWindowsAutomatically(true);
         settings.setMediaPlaybackRequiresUserGesture(true);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        settings.setUserAgentString(settings.getUserAgentString() + " 305SaveAndroid/0.3");
+        settings.setUserAgentString(settings.getUserAgentString() + " 305SaveAndroid/0.4");
         webView.addJavascriptInterface(new AndroidBridge(), "AndroidBridge");
 
         CookieManager cookies = CookieManager.getInstance();
@@ -588,6 +614,7 @@ public class MainActivity extends FragmentActivity {
     }
 
     @Override public void onBackPressed() {
+        if (changeStage > 0) { finishChangePin(false); return; }
         if (unlocked && webView != null && webView.canGoBack()) webView.goBack();
         else if (unlocked) super.onBackPressed();
     }
@@ -609,86 +636,37 @@ public class MainActivity extends FragmentActivity {
 
     /**
      * Puente para que la pagina web pida cambiar el PIN nativo.
-     * Por seguridad, cambiar el PIN borra todos los datos financieros guardados
-     * (para que alguien que no sepa el PIN no pueda "cambiarlo" y ver los datos).
+     * Pide el PIN actual y luego el nuevo. No borra ningun dato.
      */
     private class AndroidBridge {
         @JavascriptInterface
         public void requestChangePin() {
-            runOnUiThread(MainActivity.this::showChangePinWarning);
+            runOnUiThread(MainActivity.this::startChangePin);
         }
     }
 
-    private void showChangePinWarning() {
-        android.app.Dialog dialog = new android.app.Dialog(this, android.R.style.Theme_Translucent_NoTitleBar);
-        FrameLayout overlay = new FrameLayout(this);
-        overlay.setBackgroundColor(Color.argb(140, 0, 0, 0));
-
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(rounded(BG, dp(20)));
-        card.setPadding(dp(22), dp(22), dp(22), dp(20));
-        FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        cardLp.gravity = Gravity.CENTER;
-        cardLp.leftMargin = dp(28); cardLp.rightMargin = dp(28);
-        overlay.addView(card, cardLp);
-
-        TextView title = label("Cambiar PIN", 19, TEXT, true);
-        card.addView(title, linear(-1, -2, 0, 0, 0, dp(10)));
-
-        TextView msg = label("Por seguridad, cambiar el PIN borra todos los datos guardados en este tel\u00e9fono (cuentas, movimientos, pagos, turnos, tarjetas). Antes de seguir, copia un respaldo en Opciones \u2192 Datos para poder restaurarlo despu\u00e9s.", 14, MUTED, false);
-        msg.setLineSpacing(dp(3), 1f);
-        card.addView(msg, linear(-1, -2, 0, 0, 0, dp(20)));
-
-        Button confirmBtn = new Button(this);
-        confirmBtn.setText("S\u00ed, borrar y cambiar PIN");
-        confirmBtn.setTextColor(Color.WHITE);
-        confirmBtn.setTextSize(14);
-        confirmBtn.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        confirmBtn.setAllCaps(false);
-        confirmBtn.setBackground(rounded(Color.rgb(200, 40, 40), dp(24)));
-        confirmBtn.setStateListAnimator(null); confirmBtn.setElevation(0);
-        confirmBtn.setOnClickListener(v -> { dialog.dismiss(); wipeAndChangePin(); });
-        card.addView(confirmBtn, linear(-1, dp(46), 0, 0, 0, dp(10)));
-
-        Button cancelBtn = new Button(this);
-        cancelBtn.setText("Cancelar");
-        cancelBtn.setTextColor(TEXT);
-        cancelBtn.setTextSize(14);
-        cancelBtn.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        cancelBtn.setAllCaps(false);
-        cancelBtn.setBackground(rounded(CARD, dp(24)));
-        cancelBtn.setStateListAnimator(null); cancelBtn.setElevation(0);
-        cancelBtn.setOnClickListener(v -> dialog.dismiss());
-        card.addView(cancelBtn, linear(-1, dp(46), 0, 0, 0, 0));
-
-        dialog.setContentView(overlay);
-        dialog.setCancelable(true);
-        if (dialog.getWindow() != null) {
-            dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
-        }
-        dialog.show();
-    }
-
-    private void wipeAndChangePin() {
-        try { prefs.edit().clear().apply(); } catch (Exception ignored) {}
-        try {
-            if (webView != null) {
-                webView.clearCache(true);
-                webView.clearHistory();
-                webView.clearFormData();
-            }
-            WebStorage.getInstance().deleteAllData();
-            CookieManager cm = CookieManager.getInstance();
-            cm.removeAllCookies(null);
-            cm.flush();
-        } catch (Exception ignored) {}
-        unlocked = false;
-        showPinDigits = false;
-        entered = "";
+    private void startChangePin() {
+        if (!unlocked || webView == null || changeStage > 0) return;
+        changeStage = 1;
         firstPin = null;
-        if (webView != null) { webView.loadUrl("about:blank"); webView.destroy(); webView = null; }
-        showPinSetup();
+        entered = "";
+        showPinDigits = false;
+        root.removeAllViews();
+        buildKeypad("Cambiar PIN", "Escribe tu PIN actual", "Continuar", true);
+    }
+
+    private void finishChangePin(boolean saved) {
+        changeStage = 0;
+        firstPin = null;
+        entered = "";
+        showPinDigits = false;
+        root.removeAllViews();
+        if (webView == null) { unlocked = false; showUnlock(); return; }
+        root.addView(webView, new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        if (saved) {
+            webView.evaluateJavascript(
+                "window.onAndroidPinChanged && window.onAndroidPinChanged();", null);
+        }
     }
 }

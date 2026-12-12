@@ -378,6 +378,7 @@ function goTab(id) {
   state.accountForm = null;
   state.txForm = null;
   state.respaldoMsg = "";
+  state.pinMsg = "";
   state.showConsentimiento = false;
   state.subPresetPicker = false;
   state.showConfirmarAhorro = false;
@@ -1114,3 +1115,9 @@ if ("serviceWorker" in navigator) {
     }).catch(() => {});
   });
 }
+
+// La app Android avisa aquí cuando el PIN se cambió (sin borrar datos).
+window.onAndroidPinChanged = () => {
+  state.pinMsg = LANG === "es" ? "PIN cambiado. Tus datos siguen igual." : "PIN changed. Your data is unchanged.";
+  render();
+};
