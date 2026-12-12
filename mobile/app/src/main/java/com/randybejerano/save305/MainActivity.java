@@ -136,14 +136,19 @@ public class MainActivity extends FragmentActivity {
         centerWrap.addView(page, pageLp);
 
         TextView logo = new TextView(this);
-        logo.setText("$");
+        // Mismo logo que el icono de la app: "305" blanco y "SAVE" gris sobre negro.
+        android.text.SpannableString logoText = new android.text.SpannableString("305\nSAVE");
+        logoText.setSpan(new android.text.style.RelativeSizeSpan(0.5f), 4, 8, 0);
+        logoText.setSpan(new android.text.style.ForegroundColorSpan(Color.rgb(170, 170, 170)), 4, 8, 0);
+        logo.setText(logoText);
         logo.setTextColor(Color.WHITE);
-        logo.setTextSize(24);
+        logo.setTextSize(18);
+        logo.setLineSpacing(0, 0.85f);
         logo.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         logo.setGravity(Gravity.CENTER);
-        android.graphics.drawable.GradientDrawable logoBg = rounded(ACCENT, dp(15));
+        android.graphics.drawable.GradientDrawable logoBg = rounded(Color.rgb(10, 10, 10), dp(15));
         logo.setBackground(logoBg);
-        page.addView(logo, linear(dp(52), dp(52), 0, 0, 0, dp(10)));
+        page.addView(logo, linear(dp(60), dp(60), 0, 0, 0, dp(10)));
 
         title = label(heading, 21, TEXT, true);
         page.addView(title, linear(-1, -2, 0, 0, 0, dp(4)));
