@@ -75,7 +75,7 @@ async function enterProfile(id) {
   state.showPagoTrabajo = false; state.pagoTrabajoForm = null; state.workPagoFlash = false; state.confirmDeletePagoTrabajoId = null;
   processAutoPayments();
   stopTimerLoop();
-  if (state.turnoActivo) startTimerLoop();
+  if (state.turnoActivo) { startTimerLoop(); setTimeout(autoCerrarTurno, 0); }
   undoStack.length = 0;
   state.screen = "app";
   render();

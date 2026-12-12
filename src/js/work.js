@@ -5,6 +5,7 @@ let timerHandle = null;
 function startTimerLoop() {
   if (timerHandle) return;
   timerHandle = setInterval(() => {
+    autoCerrarTurno();
     checkBreakAlerts();
     const showingLock = state.turnoActivo && state.turnoActivo.breakActivo && !state.breakLockDismissed;
     if ((state.activeTab === "trabajo" || showingLock) && !window.__slideDragging) render();
@@ -164,6 +165,53 @@ function checkBreakAlerts() {
   }
 }
 
+/* ---------- Cierre automatico: break a los X minutos, turno a las X horas ---------- */
+function minutosLimiteBreak() { return toNum(state.job.limiteAlmuerzo) || 30; }
+
+// Horas trabajadas tras las que el turno se cierra solo. 0 o vacio = no se cierra solo.
+function horasMaxTurno() {
+  const v = state.job.turnoMaxHoras;
+  if (v === undefined || v === null) return 8;
+  return Math.max(toNum(v) || 0, 0);
+}
+
+// Hora en que el turno activo se cerraria solo (null si no aplica o esta en break).
+function finAutomaticoTurno(turno) {
+  const maxH = horasMaxTurno();
+  if (!turno || !maxH || turno.breakActivo) return null;
+  const faltaMs = maxH * 3600000 - turnoDurationMs(turno, true);
+  return new Date(Date.now() + Math.max(faltaMs, 0));
+}
+
+function autoCerrarTurno() {
+  const tu = state.turnoActivo;
+  if (!tu) return false;
+  let cambio = false;
+  if (tu.breakActivo) {
+    const limiteMs = minutosLimiteBreak() * 60000;
+    if (breakDurationMs(tu.breakActivo) >= limiteMs) {
+      const fin = new Date(new Date(tu.breakActivo.inicio).getTime() + limiteMs);
+      tu.breaks.push({ inicio: tu.breakActivo.inicio, fin: fin.toISOString(), auto: true });
+      tu.breakActivo = null;
+      state.confirmTerminarTrabajo = false;
+      cambio = true;
+      notifyBreak(t("breakAutoFinTitle"), t("breakAutoFinBody")(minutosLimiteBreak()));
+    }
+  }
+  const maxH = horasMaxTurno();
+  if (maxH && !tu.breakActivo) {
+    const trabajadoMs = turnoDurationMs(tu, true);
+    const maxMs = maxH * 3600000;
+    if (trabajadoMs >= maxMs) {
+      cerrarTurno(new Date(Date.now() - (trabajadoMs - maxMs)), true);
+      notifyBreak(t("turnoAutoFinTitle"), t("turnoAutoFinBody")(maxH));
+      return true;
+    }
+  }
+  if (cambio) { scheduleSave(); render(); }
+  return cambio;
+}
+
 function updateJobField(field, value) {
   state.job[field] = value;
   scheduleSave(); rerenderPreservingFocus();
@@ -203,10 +251,17 @@ function cancelTerminarTrabajo() { state.confirmTerminarTrabajo = false; render(
 function terminarTrabajo() {
   if (!state.turnoActivo) return;
   pushUndo();
+  cerrarTurno(new Date(), false);
+}
+
+function cerrarTurno(finDate, automatico) {
+  if (!state.turnoActivo) return;
   state.confirmEmpezarBreak = false;
   const t = state.turnoActivo;
-  if (t.breakActivo) { t.breaks.push({ inicio: t.breakActivo.inicio, fin: new Date().toISOString() }); t.breakActivo = null; }
-  t.horaFin = new Date().toISOString();
+  const finIso = finDate.toISOString();
+  if (t.breakActivo) { t.breaks.push({ inicio: t.breakActivo.inicio, fin: finIso }); t.breakActivo = null; }
+  t.horaFin = finIso;
+  if (automatico) t.cierreAutomatico = true;
   t.fecha = dateKeyOf(new Date(t.horaInicio));
   t.estado = "trabajado";
   delete t.breakActivo;

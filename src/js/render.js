@@ -1231,7 +1231,9 @@ function renderApp() {
         const bruto = toNum(state.job.pagoHora) * (ms / 3600000);
         html += '<p class="hint" style="margin-bottom:4px;">' + t("trabajandoAhoraLbl") + '</p>';
         html += '<div style="font-size:34px;font-weight:800;letter-spacing:-0.01em;font-family:monospace;">' + fmtCronometro(ms) + '</div>';
-        html += '<div class="opt-row-sub" style="margin:4px 0 12px;">' + t("brutoAcumuladoLbl") + ': ' + sym() + bruto.toFixed(2) + '</div>';
+        html += '<div class="opt-row-sub" style="margin:4px 0 ' + (finAutomaticoTurno(t2live) ? '2px' : '12px') + ';">' + t("brutoAcumuladoLbl") + ': ' + sym() + bruto.toFixed(2) + '</div>';
+        const finAuto = finAutomaticoTurno(t2live);
+        if (finAuto) html += '<div class="hint" style="margin:0 0 12px;">' + esc(t("turnoSeCierraLbl")(horasMaxTurno(), finAuto.toLocaleTimeString(LANG === "es" ? "es-ES" : "en-US", { hour: "numeric", minute: "2-digit", hour12: true }))) + '</div>';
       } else if (t2live && enBreak) {
         const ms = turnoDurationMs(Object.assign({}, t2live, { breaks: t2live.breaks.concat(t2live.breakActivo ? [{ inicio: t2live.breakActivo.inicio }] : []) }), true);
         const bruto = toNum(state.job.pagoHora) * (ms / 3600000);
@@ -1286,6 +1288,7 @@ function renderApp() {
       html += '</div>';
       html += '<div class="goal-grid" style="margin-top:8px;">';
       html += '<div class="goal-field"><label>' + t("limiteAlmuerzoLbl") + '</label><input type="text" inputmode="numeric" placeholder="30" id="job-limiteAlmuerzo" value="' + esc(state.job.limiteAlmuerzo) + '" data-scope="job" data-field="limiteAlmuerzo"></div>';
+      html += '<div class="goal-field"><label>' + t("turnoMaxHorasLbl") + '</label><input type="text" inputmode="decimal" placeholder="8" id="job-turnoMaxHoras" value="' + esc(state.job.turnoMaxHoras === undefined ? "8" : state.job.turnoMaxHoras) + '" data-scope="job" data-field="turnoMaxHoras"></div>';
       html += '</div>';
       html += '<label style="font-size:13px;font-weight:600;color:var(--text-muted);display:block;margin:10px 0 6px;">' + t("horarioTrabajoLbl") + '</label>';
       html += '<div class="seg" style="margin-bottom:8px;">';

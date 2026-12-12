@@ -45,6 +45,8 @@ public class MainActivity extends FragmentActivity {
     private static final int BG = Color.rgb(245, 245, 247);
     private static final int CARD_WHITE = Color.rgb(255, 255, 255);
     private static final int CARD = Color.rgb(237, 237, 240);
+    private static final int BRAND = Color.rgb(10, 10, 10);
+    private static final int KEY_BG = Color.rgb(234, 234, 237);
     private static final int TEXT = Color.rgb(10, 10, 10);
     private static final int MUTED = Color.rgb(107, 107, 107);
 
@@ -116,24 +118,19 @@ public class MainActivity extends FragmentActivity {
         root.removeAllViews();
         android.widget.ScrollView scroll = new android.widget.ScrollView(this);
         scroll.setFillViewport(true);
-        FrameLayout.LayoutParams scrollLp = new FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
-        root.addView(scroll, scrollLp);
-
-        FrameLayout centerWrap = new FrameLayout(this);
-        centerWrap.setPadding(dp(18), dp(18), dp(18), dp(18));
-        scroll.addView(centerWrap, new android.widget.ScrollView.LayoutParams(
+        root.addView(scroll, new FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
+        // Pantalla limpia, sin tarjeta alrededor: logo, titulo, puntos, teclado y boton.
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setGravity(Gravity.CENTER_HORIZONTAL);
-        page.setBackground(roundedBordered(CARD_WHITE, dp(24), Color.rgb(230, 230, 233)));
-        page.setPadding(dp(24), dp(26), dp(24), dp(22));
-        FrameLayout.LayoutParams pageLp = new FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        pageLp.gravity = Gravity.CENTER;
-        centerWrap.addView(page, pageLp);
+        page.setPadding(dp(32), dp(28), dp(32), dp(24));
+        scroll.addView(page, new android.widget.ScrollView.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        View topSpace = new View(this);
+        page.addView(topSpace, new LinearLayout.LayoutParams(1, 0, 1f));
 
         TextView logo = new TextView(this);
         // Mismo logo que el icono de la app: "305" blanco y "SAVE" gris sobre negro.
@@ -142,78 +139,68 @@ public class MainActivity extends FragmentActivity {
         logoText.setSpan(new android.text.style.ForegroundColorSpan(Color.rgb(170, 170, 170)), 4, 8, 0);
         logo.setText(logoText);
         logo.setTextColor(Color.WHITE);
-        logo.setTextSize(18);
+        logo.setTextSize(15);
         logo.setLineSpacing(0, 0.85f);
         logo.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         logo.setGravity(Gravity.CENTER);
-        android.graphics.drawable.GradientDrawable logoBg = rounded(Color.rgb(10, 10, 10), dp(15));
-        logo.setBackground(logoBg);
-        page.addView(logo, linear(dp(60), dp(60), 0, 0, 0, dp(10)));
+        logo.setBackground(rounded(BRAND, dp(13)));
+        page.addView(logo, linear(dp(52), dp(52), 0, 0, 0, dp(18)));
 
-        title = label(heading, 21, TEXT, true);
+        title = label(heading, 20, TEXT, true);
         page.addView(title, linear(-1, -2, 0, 0, 0, dp(4)));
-        subtitle = label(message, 13, MUTED, false);
+        subtitle = label(message, 14, MUTED, false);
         subtitle.setGravity(Gravity.CENTER);
-        page.addView(subtitle, linear(-1, -2, 0, 0, 0, dp(18)));
+        page.addView(subtitle, linear(-1, -2, 0, 0, 0, dp(22)));
 
-        dots = label("○  ○  ○  ○  ○  ○", 22, TEXT, true);
+        dots = label("", 20, TEXT, true);
         dots.setGravity(Gravity.CENTER);
-        dots.setLetterSpacing(0.08f);
-        dots.setBackground(roundedBordered(CARD, dp(14), Color.rgb(224, 224, 228)));
+        dots.setLetterSpacing(0.12f);
+        LinearLayout dotsRow = new LinearLayout(this);
+        dotsRow.setOrientation(LinearLayout.HORIZONTAL);
+        dotsRow.setGravity(Gravity.CENTER);
+        dotsRow.addView(dots, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36)));
         if (!unlockMode) {
-            FrameLayout dotsWrap = new FrameLayout(this);
-            dotsWrap.addView(dots, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(52)));
-            Button eye = new Button(this);
-            eye.setText("\ud83d\udc41");
-            eye.setTextSize(15);
-            eye.setBackground(null);
-            eye.setPadding(dp(10), dp(6), dp(10), dp(6));
+            TextView eye = label(showPinDigits ? "Ocultar" : "Ver", 13, MUTED, true);
+            eye.setGravity(Gravity.CENTER);
+            eye.setPadding(dp(10), 0, dp(4), 0);
             eye.setContentDescription("Mostrar u ocultar PIN");
-            eye.setOnClickListener(v -> { showPinDigits = !showPinDigits; updateDots(); });
-            FrameLayout.LayoutParams eyeLp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            eyeLp.gravity = Gravity.CENTER_VERTICAL | Gravity.END;
-            eyeLp.rightMargin = dp(4);
-            dotsWrap.addView(eye, eyeLp);
-            page.addView(dotsWrap, linear(-1, dp(52), 0, 0, 0, dp(18)));
-        } else {
-            page.addView(dots, linear(-1, dp(52), 0, 0, 0, dp(18)));
+            eye.setOnClickListener(v -> {
+                showPinDigits = !showPinDigits;
+                eye.setText(showPinDigits ? "Ocultar" : "Ver");
+                updateDots();
+            });
+            dotsRow.addView(eye, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36)));
         }
+        page.addView(dotsRow, linear(-1, dp(36), 0, 0, 0, dp(24)));
 
+        // Teclado de 3 columnas, como el de un telefono: 1-9, luego vacio, 0 y borrar.
         LinearLayout keypad = new LinearLayout(this);
         keypad.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout topRow = new LinearLayout(this);
-        topRow.setOrientation(LinearLayout.HORIZONTAL);
-        for (int col = 1; col <= 3; col++) topRow.addView(numberButton(String.valueOf(col)), weightButton());
-        Button erase = numberButton("\u232b");
-        erase.setContentDescription("Borrar");
-        erase.setTextColor(Color.rgb(224, 60, 49));
-        erase.setOnClickListener(v -> eraseDigit());
-        topRow.addView(erase, weightButton());
-        keypad.addView(topRow, linear(-1, dp(50), 0, 0, 0, dp(6)));
-        for (int row = 1; row < 3; row++) {
+        String[][] rows = {
+            {"1", "2", "3"}, {"4", "5", "6"}, {"7", "8", "9"}, {"", "0", "⌫"}
+        };
+        for (String[] row : rows) {
             LinearLayout line = new LinearLayout(this);
             line.setOrientation(LinearLayout.HORIZONTAL);
-            for (int col = 0; col < 3; col++) {
-                int number = row * 3 + col + 1;
-                line.addView(numberButton(String.valueOf(number)), weightButton());
+            for (String key : row) {
+                View cell;
+                if (key.isEmpty()) cell = new View(this);
+                else if (key.equals("⌫")) {
+                    Button erase = numberButton(key);
+                    erase.setBackground(null);
+                    erase.setTextColor(MUTED);
+                    erase.setContentDescription("Borrar");
+                    erase.setOnClickListener(v -> eraseDigit());
+                    cell = erase;
+                } else cell = numberButton(key);
+                LinearLayout.LayoutParams lp = weightButton();
+                lp.setMargins(dp(5), 0, dp(5), 0);
+                line.addView(cell, lp);
             }
-            View endSpacer = new View(this);
-            line.addView(endSpacer, weightButton());
-            keypad.addView(line, linear(-1, dp(50), 0, 0, 0, dp(6)));
+            keypad.addView(line, linear(-1, dp(58), 0, 0, 0, dp(10)));
         }
-        LinearLayout last = new LinearLayout(this);
-        last.setOrientation(LinearLayout.HORIZONTAL);
-        View spacer = new View(this);
-        last.addView(spacer, weightButton());
-        last.addView(numberButton("0"), weightButton());
-        View spacer2 = new View(this);
-        last.addView(spacer2, weightButton());
-        View spacer3 = new View(this);
-        last.addView(spacer3, weightButton());
-        keypad.addView(last, linear(-1, dp(50), 0, 0, 0, dp(10)));
-        page.addView(keypad, linear(-1, -2, 0, 0, 0, 0));
+        LinearLayout.LayoutParams keypadLp = linear(-1, -2, 0, 0, 0, dp(14));
+        page.addView(keypad, keypadLp);
 
         primaryButton = new Button(this);
         primaryButton.setText(buttonText);
@@ -222,56 +209,52 @@ public class MainActivity extends FragmentActivity {
         primaryButton.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         primaryButton.setAllCaps(false);
         primaryButton.setEnabled(false);
-        primaryButton.setAlpha(.45f);
-        primaryButton.setBackground(rounded(ACCENT, dp(24)));
+        primaryButton.setAlpha(.35f);
+        primaryButton.setBackground(rounded(BRAND, dp(14)));
         primaryButton.setStateListAnimator(null); primaryButton.setElevation(0);
         primaryButton.setOnClickListener(v -> {
             if (unlockMode) checkPin();
             else continueSetup();
         });
-        page.addView(primaryButton, linear(-1, dp(48), 0, 0, 0, dp(10)));
+        page.addView(primaryButton, linear(-1, dp(50), dp(5), 0, dp(5), dp(6)));
 
         if (changeStage > 0) {
-            Button cancel = new Button(this);
-            cancel.setText("Cancelar");
-            cancel.setTextColor(TEXT);
-            cancel.setTextSize(13);
-            cancel.setAllCaps(false);
-            android.graphics.drawable.GradientDrawable cancelBg = rounded(CARD, dp(14));
-            cancelBg.setStroke(dp(1), Color.rgb(214, 214, 218));
-            cancel.setBackground(cancelBg);
-            cancel.setStateListAnimator(null); cancel.setElevation(0);
-            cancel.setOnClickListener(v -> finishChangePin(false));
-            page.addView(cancel, linear(-1, dp(44), 0, 0, 0, 0));
+            page.addView(textButton("Cancelar", v -> finishChangePin(false)), linear(-1, dp(44), 0, 0, 0, 0));
         } else if (unlockMode && biometricsAvailable()) {
             boolean bioEnabled = prefs.getBoolean(KEY_BIOMETRIC, false);
-            Button bio = new Button(this);
-            bio.setText(bioEnabled ? "Usar huella o rostro" : "Activar huella o rostro");
-            bio.setTextColor(TEXT);
-            bio.setTextSize(13);
-            bio.setAllCaps(false);
-            android.graphics.drawable.GradientDrawable bioBg = rounded(CARD, dp(14));
-            bioBg.setStroke(dp(1), Color.rgb(214, 214, 218));
-            bio.setBackground(bioBg);
-            bio.setStateListAnimator(null); bio.setElevation(0);
-            bio.setOnClickListener(v -> showBiometric(!bioEnabled, false));
-            page.addView(bio, linear(-1, dp(44), 0, 0, 0, 0));
+            page.addView(textButton(bioEnabled ? "Usar huella o rostro" : "Activar huella o rostro",
+                v -> showBiometric(!bioEnabled, false)), linear(-1, dp(44), 0, 0, 0, 0));
         }
+
+        View bottomSpace = new View(this);
+        page.addView(bottomSpace, new LinearLayout.LayoutParams(1, 0, 1f));
+        updateDots();
+    }
+
+    private Button textButton(String text, View.OnClickListener onClick) {
+        Button b = new Button(this);
+        b.setText(text);
+        b.setTextColor(TEXT);
+        b.setTextSize(14);
+        b.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        b.setAllCaps(false);
+        b.setBackground(null);
+        b.setStateListAnimator(null); b.setElevation(0);
+        b.setOnClickListener(onClick);
+        return b;
     }
 
     private Button numberButton(String value) {
         Button button = new Button(this);
         button.setText(value);
         button.setTextColor(TEXT);
-        button.setTextSize(19);
-        button.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        button.setTextSize(22);
+        button.setTypeface(Typeface.DEFAULT, Typeface.NORMAL);
         button.setAllCaps(false);
-        button.setBackground(roundedBordered(CARD, dp(17), Color.rgb(224, 224, 228)));
+        button.setPadding(0, 0, 0, 0);
+        button.setBackground(rounded(KEY_BG, dp(14)));
         button.setStateListAnimator(null); button.setElevation(0);
         button.setOnClickListener(v -> addDigit(value));
-        LinearLayout.LayoutParams lp = weightButton();
-        lp.setMargins(dp(4), 0, dp(4), 0);
-        button.setLayoutParams(lp);
         return button;
     }
 
@@ -303,7 +286,7 @@ public class MainActivity extends FragmentActivity {
         dots.setText(value.toString());
         boolean ready = entered.length() == 6;
         primaryButton.setEnabled(ready);
-        primaryButton.setAlpha(ready ? 1f : .45f);
+        primaryButton.setAlpha(ready ? 1f : .35f);
     }
 
     private void continueSetup() {

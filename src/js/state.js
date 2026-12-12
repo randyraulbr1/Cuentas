@@ -8,7 +8,7 @@ const fmt2 = (n) => (isFinite(Number(n)) ? Number(n) : 0).toLocaleString(LANG ==
 
 const fmt10 = (n) => (Math.round((isFinite(n) ? n : 0) / 10) * 10).toLocaleString(LANG === "es" ? "es-ES" : "en-US", { maximumFractionDigits: 0 });
 
-const APP_VERSION = "v185";
+const APP_VERSION = "v186";
 const BUILD_DATE = "12/12 UTC";
 
 let uidCounter = 1;
