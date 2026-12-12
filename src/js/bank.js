@@ -74,7 +74,7 @@ function csvRowsToTransactions(rows) {
 }
 
 function startImportarBanco() {
-  if (!state.consentimientoAceptado) { state.showConsentimiento = true; render(); return; }
+  // Todo se procesa en el telefono; el archivo nunca sale de aqui.
   const input = document.getElementById("bank-file-input");
   if (input) input.click();
 }
@@ -100,10 +100,9 @@ function handleBankFile(fileInputEl) {
       const nuevas = csvRowsToTransactions(rows);
       if (nuevas.length === 0) { state.bankImportMsg = t("bankImportVacio"); render(); return; }
       pushUndo();
-      nuevas.forEach((tx) => { tx.categoria = guessCategory(tx.descripcion, tx.monto); });
-      state.bankTransactions = nuevas.concat(state.bankTransactions);
-      state.bankPendingCategoria = state.bankTransactions.filter((tx) => !tx.categoria).map((tx) => tx.id);
-      state.bankImportMsg = t("bankImportOk")(nuevas.length);
+      const agregadas = importarMovimientosCSV(nuevas);
+      state.bankImportMsg = agregadas > 0 ? t("bankImportOk")(agregadas) : (LANG === "es" ? "Esos movimientos ya estaban guardados." : "Those transactions were already saved.");
+      if (typeof syncFixedPaymentsFromBank === "function") syncFixedPaymentsFromBank();
       scheduleSave();
       rerenderPreservingFocus();
     } catch (e) {
@@ -166,36 +165,4 @@ function bankTotalsEsteMes() {
     }
   });
   return { ingresos, gastos, porCategoria };
-}
-
-function abrirBanco() {
-  const inst = (state.cloudInstitutions && state.cloudInstitutions[0]) || null;
-  const name = (inst && (inst.institution_name || inst.name)) || "";
-  const known = {
-    "bank of america": { pkg: "com.infonow.bofa", web: "https://www.bankofamerica.com" },
-    "chase": { pkg: "com.chase.sig.android", web: "https://www.chase.com" },
-    "wells fargo": { pkg: "com.wf.wellsfargomobile", web: "https://www.wellsfargo.com" },
-    "citi": { pkg: "com.citi.citimobile", web: "https://www.citibank.com" },
-    "capital one": { pkg: "com.konylabs.capitalone", web: "https://www.capitalone.com" },
-    "american express": { pkg: "com.americanexpress.android.acctsvcs.us", web: "https://www.americanexpress.com" },
-    "amex": { pkg: "com.americanexpress.android.acctsvcs.us", web: "https://www.americanexpress.com" },
-    "discover": { pkg: "com.discoverfinancial.mobile", web: "https://www.discover.com" },
-    "us bank": { pkg: "com.usbank.mobilebanking", web: "https://www.usbank.com" },
-    "pnc": { pkg: "com.pnc.ecommerce.mobile", web: "https://www.pnc.com" },
-    "truist": { pkg: "com.truist.mobile", web: "https://www.truist.com" },
-    "navy federal": { pkg: "com.navyfederal.android.nfcumobile", web: "https://www.navyfederal.org" },
-    "banco popular": { pkg: "com.evertec.bppr", web: "https://www.popular.com" },
-  };
-  const key = name.toLowerCase();
-  let match = null;
-  for (const k in known) { if (key.indexOf(k) !== -1) { match = known[k]; break; } }
-  const fallbackWeb = match ? match.web : "https://www.google.com/search?q=" + encodeURIComponent((name || (LANG === "es" ? "mi banco" : "my bank")) + (LANG === "es" ? " app" : " app"));
-
-  const isAndroidApp = isAndroidShell();
-  if (isAndroidApp && match) {
-    const intentUrl = "intent://#Intent;package=" + match.pkg + ";S.browser_fallback_url=" + encodeURIComponent(fallbackWeb) + ";end";
-    location.href = intentUrl;
-    return;
-  }
-  window.open(fallbackWeb, "_blank");
 }

@@ -8,8 +8,8 @@ const fmt2 = (n) => (isFinite(Number(n)) ? Number(n) : 0).toLocaleString(LANG ==
 
 const fmt10 = (n) => (Math.round((isFinite(n) ? n : 0) / 10) * 10).toLocaleString(LANG === "es" ? "es-ES" : "en-US", { maximumFractionDigits: 0 });
 
-const APP_VERSION = "v180";
-const BUILD_DATE = "07/09 16:30 UTC";
+const APP_VERSION = "v181";
+const BUILD_DATE = "12/12 UTC";
 
 let uidCounter = 1;
 
@@ -113,15 +113,13 @@ const state = {
   gastosFijosReconocidos: [], showMarcarGastoFijo: false, nombreGastoFijoTemp: "",
   consentimientoAceptado: false, consentimientoFecha: "", showConsentimiento: false,
 
-  apiBaseUrl: settingsInit.apiBaseUrl || "https://cuentas-1duj.onrender.com", authToken: null, authUser: null,
-  authMode: "login", authEmail: "", authPassword: "", authFormError: "",
-  cloudAccounts: [], cloudTransactions: [], cloudInstitutions: [], cloudLastSync: "", cloudLiabilities: {},
+  localAccounts: [], localTxs: [],
+  accountForm: null, txForm: null, respaldoMsg: "", restaurarRespaldo: null, confirmDeleteAccountId: null, confirmDeleteTxId: null,
 
   goals: [], editingGoals: false, confirmDeleteGoalId: null, editingSaldosInicio: false, iconPickerSubId: null, confirmSumarAhorro: false, diaSemanaSel: null,
   historialSearch: "", historialCategoriaFiltro: "", showTxDetalle: null, notasTransacciones: {},
   cuentasHistorialAbierto: false, cuentasAnalisisAbierto: false, plazosAbierto: false, calcTiempoAbierto: false,
   historialMesesVisibles: 3, pagosMesesVisibles: 3, historialMesAbierto: null, historialVista: "compras", txDetalleFlash: "",
-  cloudErrorMsg: "", cloudBusy: false, cloudFlash: "", confirmDisconnectId: null,
   payFrequency: "mensual", ultimoPago: "", proximoPagoAjuste: "", ingresosLog: [], loans: [],
   cashflowPeriod: "month",
   trabajoPeriodoDefault: "quincenal",
@@ -152,7 +150,7 @@ function pushUndo() {
     subs: state.subs, cards: state.cards, ingreso: state.ingreso, savingsRate: state.savingsRate,
     ahorroActual: state.ahorroActual, metaAhorro: state.metaAhorro, debito: state.debito, cash: state.cash, history: state.history,
     payFrequency: state.payFrequency, ultimoPago: state.ultimoPago, proximoPagoAjuste: state.proximoPagoAjuste,
-    ingresosLog: state.ingresosLog, loans: state.loans, job: state.job, turnos: state.turnos, turnoActivo: state.turnoActivo, pagosTrabajo: state.pagosTrabajo,
+    ingresosLog: state.ingresosLog, loans: state.loans, localAccounts: state.localAccounts, localTxs: state.localTxs, notasTransacciones: state.notasTransacciones, job: state.job, turnos: state.turnos, turnoActivo: state.turnoActivo, pagosTrabajo: state.pagosTrabajo,
   })));
   if (undoStack.length > 15) undoStack.shift();
 }

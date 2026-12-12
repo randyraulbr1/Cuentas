@@ -29,9 +29,9 @@ function expectedPagosEsteMes() {
 }
 
 function ingresoActivo() {
-  if (state.cloudTransactions && state.cloudTransactions.length > 0) {
+  if (state.localTxs && state.localTxs.length > 0) {
     const mk = monthKey();
-    const ingresosBanco = state.cloudTransactions.filter((tx) => toNum(tx.monto) > 0 && String(tx.fecha).slice(0, 7) === mk);
+    const ingresosBanco = state.localTxs.filter((tx) => toNum(tx.monto) > 0 && String(tx.fecha).slice(0, 7) === mk);
     if (ingresosBanco.length > 0) return ingresosBanco.reduce((a, tx) => a + toNum(tx.monto), 0);
   }
   if (state.payFrequency === "mensual") return toNum(state.ingreso);
@@ -45,7 +45,7 @@ function proximosPagos() {
     const np = nextGenericPayInfo(l.ultimoPago, l.frecuencia);
     if (np) items.push({ nombre: l.nombre || t("loanNombrePh"), monto: toNum(l.montoPago), fecha: np.date, diffDays: np.diffDays });
   });
-  cloudCreditCards().forEach((c) => {
+  localCreditCards().forEach((c) => {
     if (c.liab_fecha_limite) {
       const d = new Date(c.liab_fecha_limite);
       const now = new Date(); now.setHours(0, 0, 0, 0);
@@ -96,7 +96,7 @@ function formatDate(d) { return d.toLocaleDateString(LANG === "es" ? "es-ES" : "
 function diasLabel(n) { if (n === 0) return t("hoy"); if (n === 1) return t("manana"); return t("enDias")(n); }
 
 function computeSaludCreditoEstimada() {
-  const cloudCards = cloudCreditCards().filter((c) => toNum(c.balance_limit) > 0);
+  const cloudCards = localCreditCards().filter((c) => toNum(c.balance_limit) > 0);
   const manualCards = state.cards.filter((c) => toNum(c.limite) > 0);
   const todas = cloudCards.map((c) => Math.min((toNum(c.balance_current) / toNum(c.balance_limit)) * 100, 100))
     .concat(manualCards.map((c) => Math.min((toNum(c.saldo) / toNum(c.limite)) * 100, 100)));
@@ -118,7 +118,7 @@ function listaDeudas() {
   state.cards.filter((c) => toNum(c.saldo) > 0).forEach((c) => {
     deudas.push({ id: "m-" + c.id, nombre: c.nombre || t("cardNombrePh"), saldo: toNum(c.saldo), apr: toNum(c.apr) || 0, pagoMinimo: toNum(c.minimo) || Math.max(toNum(c.saldo) * 0.02, 25) });
   });
-  cloudCreditCards().forEach((c) => {
+  localCreditCards().forEach((c) => {
     if (toNum(c.balance_current) <= 0) return;
     deudas.push({ id: "c-" + c.account_id, nombre: (c.name || t("cardNombrePh")) + (c.mask ? " ****" + c.mask : ""), saldo: toNum(c.balance_current), apr: toNum(c.liab_apr) || 0, pagoMinimo: toNum(c.liab_pago_minimo) || Math.max(toNum(c.balance_current) * 0.02, 25) });
   });
@@ -158,14 +158,14 @@ function computePlanDePago(strategy, extra) {
   return { orden, mesesTotales: mes >= MAX_MESES ? null : mes, totalInteresPagado, totalMinimos };
 }
 
-function cloudCreditCards() {
-  return state.cloudAccounts.filter((a) => a.type === "credit");
+function localCreditCards() {
+  return state.localAccounts.filter((a) => a.type === "credit");
 }
 
 function computeTotals() {
   const ingresoEfectivo = ingresoActivo();
   const totalSubs = state.subs.reduce((a, s) => a + toNum(s.monto), 0);
-  const cloudCards = cloudCreditCards();
+  const cloudCards = localCreditCards();
   const totalMinimosCloud = cloudCards.reduce((a, c) => { const liab = c.liab_apr != null || c.liab_pago_minimo != null ? { apr: c.liab_apr, pago_minimo: c.liab_pago_minimo } : null; return a + (liab && liab.pago_minimo ? toNum(liab.pago_minimo) : 0); }, 0);
   const totalMinimos = state.cards.reduce((a, c) => a + toNum(c.minimo), 0) + totalMinimosCloud;
   const totalPrestamos = state.loans.reduce((a, l) => a + (toNum(l.saldoTotal) > 0 ? toNum(l.montoPago) : 0), 0);

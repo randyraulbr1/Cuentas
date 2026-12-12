@@ -37,7 +37,7 @@ function idbSet(key, value) {
 function loadProfiles() { try { return JSON.parse(localStorage.getItem(PROFILES_KEY)) || []; } catch (e) { return []; } }
 function saveProfiles(list) { try { localStorage.setItem(PROFILES_KEY, JSON.stringify(list)); } catch (e) {} }
 function loadSettings() { try { return JSON.parse(localStorage.getItem(SETTINGS_KEY)) || {}; } catch (e) { return {}; } }
-function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify({ theme: state.theme, lang: state.lang, currency: state.currency, objetivo: state.objetivo, apiBaseUrl: state.apiBaseUrl, textSize: state.textSize, navOrder: normalizeNavOrder(state.navOrder), bankExpenseSort: state.bankExpenseSort || "fecha" })); } catch (e) {} }
+function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify({ theme: state.theme, lang: state.lang, currency: state.currency, objetivo: state.objetivo, textSize: state.textSize, navOrder: normalizeNavOrder(state.navOrder), bankExpenseSort: state.bankExpenseSort || "fecha" })); } catch (e) {} }
 
 /* ---------- datos financieros por perfil: IndexedDB, con localStorage como respaldo/migracion ---------- */
 
@@ -61,9 +61,8 @@ async function loadUserData(id) {
   return {};
 }
 
-async function saveUserDataNow() {
-  if (!state.activeProfileId) return;
-  const payload = {
+function buildUserPayload() {
+  return {
     ingreso: state.ingreso, subs: state.subs, cards: state.cards,
     savingsRate: state.savingsRate, ahorroActual: state.ahorroActual, metaAhorro: state.metaAhorro, debito: state.debito, cash: state.cash, history: state.history,
     bankTransactions: state.bankTransactions, categoriaAprendida: state.categoriaAprendida, goals: state.goals,
@@ -75,8 +74,14 @@ async function saveUserDataNow() {
     gastosFijosReconocidos: state.gastosFijosReconocidos,
     consentimientoAceptado: state.consentimientoAceptado, consentimientoFecha: state.consentimientoFecha,
     payFrequency: state.payFrequency, ultimoPago: state.ultimoPago, proximoPagoAjuste: state.proximoPagoAjuste,
+    cuentasLocales: state.localAccounts, movimientos: state.localTxs,
     ingresosLog: state.ingresosLog, loans: state.loans, job: state.job, turnos: state.turnos, turnoActivo: state.turnoActivo, pagosTrabajo: state.pagosTrabajo,
   };
+}
+
+async function saveUserDataNow() {
+  if (!state.activeProfileId) return;
+  const payload = buildUserPayload();
   try {
     await idbSet(dataKeyV3(state.activeProfileId), payload);
     state.storageError = false;

@@ -3,7 +3,7 @@
 const root = document.getElementById("root");
 
 function saldoDebitoBanco() {
-  const cuentas = state.cloudAccounts.filter((account) => {
+  const cuentas = state.localAccounts.filter((account) => {
     const type = String(account.type || "").toLowerCase();
     const subtype = String(account.subtype || "").toLowerCase();
     return type === "depository" && (!subtype || subtype === "checking" || subtype === "cash management" || subtype === "prepaid");
@@ -14,58 +14,119 @@ function saldoDebitoBanco() {
   }, 0);
 }
 
-function renderBancoNubePanel(compact) {
-  let html = '<div class="panel">';
-  html += '<div class="panel-head-row"><div><h2>' + t("bancoNubeTitle") + '</h2><p class="hint" style="margin-bottom:0;">' + t("bancoNubeHint") + '</p></div></div>';
-  if (state.cloudErrorMsg) html += '<p class="opt-row-sub" style="color:#FF3B30;margin:8px 0;">' + esc(state.cloudErrorMsg) + '</p>';
-  if (state.cloudFlash) html += '<div class="flash">' + icon("check") + ' ' + esc(state.cloudFlash) + '</div>';
-
-  if (!state.authUser) {
-    html += '<button class="pay-trigger" style="background:var(--accent);" data-action="iniciarConectarBanco"' + (state.cloudBusy ? " disabled" : "") + '>' + icon("bank") + ' ' + (state.cloudBusy ? t("conectandoMsg") : t("conectarBancoPlaidBtn")) + '</button>';
-    html += '</div>';
-    return html;
-  }
-
-  state.cloudInstitutions.filter((inst) => inst.status === "active").forEach((inst) => {
-    if (state.confirmDisconnectId === inst.id) {
-      html += '<div class="confirm-row"><span>' + esc(t("confirmDesconectarMsg")(inst.institution_name || "")) + '</span><div class="confirm-row-btns"><button class="pill-btn confirm" data-action="confirmDisconnectBank" data-id="' + inst.id + '">' + t("yesDelete") + '</button><button class="pill-btn" data-action="cancelDisconnectBank">' + t("cancel") + '</button></div></div>';
-    } else {
-      html += '<div class="card-entry"><div class="card-collapsed-top"><span class="card-collapsed-name">' + esc(inst.institution_name || t("bancoDesconocido")) + '</span>' + (inst.status === "active" ? "" : '<span class="status-pill rojo">' + t("estadoDesconectado") + '</span>') + '</div>';
-
-      if (state.coupleMode && inst.status === "active") {
-        const selfLabel = state.coupleNameSelf || (LANG === "es" ? "Yo" : "Me");
-        const partnerLabel = state.coupleNamePartner || (LANG === "es" ? "Mi pareja" : "Partner");
-        const currentOwnerLabel = inst.owner === "partner" ? partnerLabel : selfLabel;
-        if (state.editingInstOwner === inst.id) {
-          html += '<div class="seg" style="width:100%;margin:8px 0;"><button style="flex:1;" class="' + (inst.owner !== "partner" ? "active" : "") + '" data-action="setInstOwnerSelf" data-id="' + inst.id + '">' + esc(selfLabel) + '</button><button style="flex:1;" class="' + (inst.owner === "partner" ? "active" : "") + '" data-action="setInstOwnerPartner" data-id="' + inst.id + '">' + esc(partnerLabel) + '</button></div>';
-        } else {
-          html += '<div class="opt-row" style="padding:6px 0;"><span class="opt-row-sub">' + (LANG === "es" ? "Cuenta de " : "Account of ") + esc(currentOwnerLabel) + '</span><button class="icon-pencil" data-action="toggleEditInstOwner" data-id="' + inst.id + '">' + icon("pencil") + '</button></div>';
-        }
-      }
-      if (inst.status === "active") html += '<button class="delete-link" data-action="askDisconnectBank" data-id="' + inst.id + '">' + t("desconectarBancoBtn") + '</button>';
-      html += '</div>';
-    }
-  });
-
-  const hasActiveBank = state.cloudInstitutions.some((inst) => inst.status === "active");
-  const activeBankCount = state.cloudInstitutions.filter((inst) => inst.status === "active").length;
-  if (!hasActiveBank) html += '<button class="pay-trigger" style="background:var(--accent);" data-action="iniciarConectarBanco"' + (state.cloudBusy ? " disabled" : "") + '>' + icon("bank") + ' ' + (state.cloudBusy ? t("conectandoMsg") : t("conectarBancoPlaidBtn")) + '</button>';
-  else if (state.coupleMode && activeBankCount < 2) html += '<button class="pill-btn wide" data-action="iniciarConectarBanco"' + (state.cloudBusy ? " disabled" : "") + '>' + icon("plus") + ' ' + (state.cloudBusy ? t("conectandoMsg") : (LANG === "es" ? "Conectar otro banco" : "Connect another bank")) + '</button>';
-
-
-  if (state.cloudAccounts.length > 0 && !compact) {
-    html += '<div class="mini-total" style="margin-top:10px;"><span>' + t("cuentasConectadasLbl") + '</span></div>';
-    state.cloudAccounts.forEach((acc) => {
-      html += '<div class="sub-row-locked"><span class="locked-name">' + esc(acc.name || "") + (acc.mask ? " ****" + esc(acc.mask) : "") + '</span><span class="locked-amount">' + sym() + fmt0(toNum(acc.balance_current)) + '</span></div>';
+function renderCuentasPanel() {
+  let html = '<div class="panel" id="mis-cuentas-panel">';
+  html += '<div class="panel-head-row"><div><h2 style="margin-bottom:2px;">' + (LANG === "es" ? "Mis cuentas" : "My accounts") + '</h2><p class="hint" style="margin-bottom:0;">' + (LANG === "es" ? "Todo se guarda solo en este teléfono." : "Everything stays on this phone.") + '</p></div>';
+  html += '<button class="icon-pencil" data-action="nuevaCuenta" data-id="debito" aria-label="' + (LANG === "es" ? "Agregar cuenta" : "Add account") + '">' + icon("plus") + '</button></div>';
+  if (state.localAccounts.length === 0) {
+    html += '<div class="empty-state">' + (LANG === "es" ? "Agrega tu cuenta de débito, ahorro o tarjeta con el saldo que tienes hoy." : "Add your checking, savings or card with today's balance.") + '</div>';
+    html += '<div class="acc-add-row"><button class="pill-btn" data-action="nuevaCuenta" data-id="debito">' + icon("plus") + ' ' + cuentaTipoLabel("debito") + '</button><button class="pill-btn" data-action="nuevaCuenta" data-id="ahorro">' + icon("plus") + ' ' + cuentaTipoLabel("ahorro") + '</button><button class="pill-btn" data-action="nuevaCuenta" data-id="credito">' + icon("plus") + ' ' + (LANG === "es" ? "Tarjeta" : "Card") + '</button></div>';
+  } else {
+    ["debito", "ahorro", "credito"].forEach((tipo) => {
+      state.localAccounts.filter((a) => cuentaTipo(a) === tipo).forEach((acc) => {
+        const saldo = saldoCuenta(acc);
+        const dueno = state.coupleMode && state.accountOwner[acc.account_id] === "partner" ? ' · ' + esc(state.coupleNamePartner || (LANG === "es" ? "pareja" : "partner")) : "";
+        html += '<button type="button" class="acc-row" data-action="editarCuenta" data-id="' + esc(acc.account_id) + '">';
+        html += '<span class="acc-ico">' + icon(tipo === "credito" ? "card" : tipo === "ahorro" ? "bills" : "bank") + '</span>';
+        html += '<span class="acc-info"><b>' + esc(acc.name || cuentaTipoLabel(tipo)) + (acc.mask ? ' <small>••' + esc(acc.mask) + '</small>' : "") + '</b><small>' + cuentaTipoLabel(tipo) + dueno + '</small></span>';
+        html += '<span class="acc-amt' + (tipo === "credito" && saldo > 0 ? " neg" : saldo < 0 ? " neg" : "") + '">' + (tipo === "credito" && saldo > 0 ? "−" : saldo < 0 ? "−" : "") + sym() + fmt2(Math.abs(saldo)) + '</span>';
+        html += '</button>';
+      });
     });
   }
-  if (state.cloudTransactions.length > 0 && !compact) {
-    state.cloudTransactions.slice(0, 8).forEach((tx) => {
-      html += renderTxRow(tx.descripcion, tx.categoria, tx.monto, String(tx.fecha).slice(0, 10), "", tx.id);
-    });
-  }
+  html += '<div class="acc-add-row" style="margin-top:12px;"><button class="pill-btn confirm" data-action="nuevoMovimiento" data-id="gasto">' + icon("plus") + ' ' + (LANG === "es" ? "Gasto" : "Expense") + '</button><button class="pill-btn" data-action="nuevoMovimiento" data-id="ingreso">' + icon("plus") + ' ' + (LANG === "es" ? "Ingreso" : "Income") + '</button>' + (isAndroidShell() ? "" : '<button class="pill-btn" data-action="startImportarBanco">' + icon("receipt") + ' ' + (LANG === "es" ? "Importar CSV" : "Import CSV") + '</button>') + '</div>';
+  if (state.bankImportMsg) html += '<p class="opt-row-sub" style="margin-top:8px;">' + esc(state.bankImportMsg) + '</p>';
   html += '</div>';
   return html;
+}
+
+function renderCuentaFormSheet() {
+  const f = state.accountForm;
+  if (!f) return "";
+  const esCredito = f.tipo === "credito";
+  let h = '<div class="options-overlay"><div class="options-sheet">';
+  h += '<div class="options-head"><h2>' + (f.id ? (LANG === "es" ? "Editar cuenta" : "Edit account") : (LANG === "es" ? "Nueva cuenta" : "New account")) + '</h2><button class="options-close" data-action="cerrarCuentaForm">' + icon("close") + '</button></div>';
+  h += '<div class="seg" style="width:100%;margin-bottom:12px;">';
+  ["debito", "ahorro", "credito"].forEach((tipo) => {
+    h += '<button style="flex:1;" class="' + (f.tipo === tipo ? "active" : "") + '" data-action="setCuentaFormTipo" data-id="' + tipo + '">' + (tipo === "credito" ? (LANG === "es" ? "Tarjeta" : "Card") : cuentaTipoLabel(tipo)) + '</button>';
+  });
+  h += '</div>';
+  h += '<div class="form-stack">';
+  h += '<div class="goal-field"><label>' + (LANG === "es" ? "Nombre" : "Name") + '</label><input type="text" id="acc-nombre" data-scope="accountForm" data-field="nombre" maxlength="40" placeholder="' + (esCredito ? "Chase Freedom" : "Bank of America") + '" value="' + esc(f.nombre) + '"></div>';
+  h += '<div class="goal-grid"><div class="goal-field"><label>' + (esCredito ? (LANG === "es" ? "Lo que debes hoy" : "Balance owed today") : (LANG === "es" ? "Saldo de hoy" : "Balance today")) + ' ' + sym() + '</label><input type="text" inputmode="decimal" id="acc-saldo" data-scope="accountForm" data-field="saldo" placeholder="0" value="' + esc(f.saldo) + '"></div>';
+  h += '<div class="goal-field"><label>' + (LANG === "es" ? "Últimos 4 (opcional)" : "Last 4 (optional)") + '</label><input type="text" inputmode="numeric" maxlength="4" id="acc-mask" data-scope="accountForm" data-field="mask" placeholder="1234" value="' + esc(f.mask) + '"></div></div>';
+  if (esCredito) {
+    h += '<div class="goal-grid"><div class="goal-field"><label>' + (LANG === "es" ? "Límite" : "Limit") + ' ' + sym() + '</label><input type="text" inputmode="decimal" id="acc-limite" data-scope="accountForm" data-field="limite" placeholder="0" value="' + esc(f.limite) + '"></div>';
+    h += '<div class="goal-field"><label>APR %</label><input type="text" inputmode="decimal" id="acc-apr" data-scope="accountForm" data-field="apr" placeholder="24.99" value="' + esc(f.apr) + '"></div></div>';
+    h += '<div class="goal-grid"><div class="goal-field"><label>' + (LANG === "es" ? "Pago mínimo" : "Minimum payment") + ' ' + sym() + '</label><input type="text" inputmode="decimal" id="acc-minimo" data-scope="accountForm" data-field="minimo" placeholder="0" value="' + esc(f.minimo) + '"></div>';
+    h += '<div class="goal-field"><label>' + (LANG === "es" ? "Día de pago (1-31)" : "Due day (1-31)") + '</label><input type="text" inputmode="numeric" maxlength="2" id="acc-dia" data-scope="accountForm" data-field="diaPago" placeholder="15" value="' + esc(f.diaPago) + '"></div></div>';
+  }
+  h += '</div>';
+  if (f.error) h += '<p class="form-error">' + esc(f.error) + '</p>';
+  h += '<button class="pay-trigger" style="margin-top:14px;" data-action="guardarCuenta">' + (LANG === "es" ? "Guardar" : "Save") + '</button>';
+  if (f.id) {
+    if (state.coupleMode) {
+      const owner = state.accountOwner[f.id];
+      h += '<div class="seg" style="width:100%;margin-top:12px;"><button style="flex:1;" class="' + (owner !== "partner" ? "active" : "") + '" data-action="setAccountOwnerSelf" data-id="' + esc(f.id) + '">' + esc(state.coupleNameSelf || (LANG === "es" ? "Yo" : "Me")) + '</button><button style="flex:1;" class="' + (owner === "partner" ? "active" : "") + '" data-action="setAccountOwnerPartner" data-id="' + esc(f.id) + '">' + esc(state.coupleNamePartner || (LANG === "es" ? "Mi pareja" : "Partner")) + '</button></div>';
+    }
+    if (state.confirmDeleteAccountId === f.id) {
+      h += '<div class="confirm-row" style="margin-top:12px;"><span>' + (LANG === "es" ? "¿Borrar esta cuenta? Sus movimientos se quedan en el historial." : "Delete this account? Its transactions stay in your history.") + '</span><div class="confirm-row-btns"><button class="pill-btn confirm" data-action="removeAccount" data-id="' + esc(f.id) + '">' + t("yesDelete") + '</button><button class="pill-btn" data-action="cancelDeleteAccount">' + t("cancel") + '</button></div></div>';
+    } else {
+      h += '<button class="delete-link" style="margin-top:12px;" data-action="askDeleteAccount" data-id="' + esc(f.id) + '">' + (LANG === "es" ? "Borrar cuenta" : "Delete account") + '</button>';
+    }
+  }
+  h += '</div></div>';
+  return h;
+}
+
+function renderPagoTarjetaSheet(f) {
+  const tarjetas = state.localAccounts.filter((a) => a.type === "credit");
+  const origenes = state.localAccounts.filter((a) => a.type !== "credit");
+  let h = '<div class="options-overlay"><div class="options-sheet">';
+  h += '<div class="options-head"><h2>' + (LANG === "es" ? "Pago de tarjeta" : "Card payment") + '</h2><button class="options-close" data-action="cerrarTxForm">' + icon("close") + '</button></div>';
+  h += '<div class="form-stack">';
+  h += '<div class="goal-field"><label>' + (LANG === "es" ? "Cantidad pagada" : "Amount paid") + ' ' + sym() + '</label><input type="text" inputmode="decimal" class="big-amount-input" id="tx-monto" data-scope="txForm" data-field="monto" placeholder="0.00" value="' + esc(f.monto) + '"></div>';
+  h += '<div class="goal-field"><label>' + (LANG === "es" ? "Tarjeta" : "Card") + '</label><select id="tx-tarjeta" data-scope="txForm" data-field="tarjeta">';
+  tarjetas.forEach((a) => { h += '<option value="' + esc(a.account_id) + '"' + (f.tarjeta === a.account_id ? " selected" : "") + '>' + esc(a.name + (a.mask ? " ••" + a.mask : "") + " · " + sym() + fmt0(toNum(a.balance_current))) + '</option>'; });
+  h += '</select></div>';
+  h += '<div class="goal-grid"><div class="goal-field"><label>' + (LANG === "es" ? "Pagada desde" : "Paid from") + '</label><select id="tx-cuenta" data-scope="txForm" data-field="cuenta"><option value="">' + (LANG === "es" ? "Efectivo / otra" : "Cash / other") + '</option>';
+  origenes.forEach((a) => { h += '<option value="' + esc(a.account_id) + '"' + (f.cuenta === a.account_id ? " selected" : "") + '>' + esc(a.name + (a.mask ? " ••" + a.mask : "")) + '</option>'; });
+  h += '</select></div>';
+  h += '<div class="goal-field"><label>' + t("fechaDetalleLbl") + '</label><input type="date" id="tx-fecha" data-scope="txForm" data-field="fecha" value="' + esc(f.fecha) + '"></div></div>';
+  h += '</div>';
+  h += '<p class="opt-row-sub" style="margin-top:8px;">' + (LANG === "es" ? "Baja lo que debes en la tarjeta y el saldo de la cuenta que usaste. No envía dinero a ningún lado." : "Lowers the card balance and the account you paid from. It does not send money anywhere.") + '</p>';
+  if (f.error) h += '<p class="form-error">' + esc(f.error) + '</p>';
+  h += '<button class="pay-trigger" style="margin-top:14px;" data-action="guardarMovimiento">' + (LANG === "es" ? "Guardar pago" : "Save payment") + '</button>';
+  h += '</div></div>';
+  return h;
+}
+
+function renderTxFormSheet() {
+  const f = state.txForm;
+  if (!f) return "";
+  if (f.tipo === "pago") return renderPagoTarjetaSheet(f);
+  const esIngreso = f.tipo === "ingreso";
+  const cats = esIngreso ? TX_CATEGORIES_INGRESO : TX_CATEGORIES_GASTO;
+  let h = '<div class="options-overlay"><div class="options-sheet">';
+  h += '<div class="options-head"><h2>' + (f.id ? (LANG === "es" ? "Editar movimiento" : "Edit transaction") : esIngreso ? (LANG === "es" ? "Nuevo ingreso" : "New income") : (LANG === "es" ? "Nuevo gasto" : "New expense")) + '</h2><button class="options-close" data-action="cerrarTxForm">' + icon("close") + '</button></div>';
+  h += '<div class="seg" style="width:100%;margin-bottom:12px;"><button style="flex:1;" class="' + (!esIngreso ? "active" : "") + '" data-action="setTxFormTipo" data-id="gasto">' + (LANG === "es" ? "Gasto" : "Expense") + '</button><button style="flex:1;" class="' + (esIngreso ? "active" : "") + '" data-action="setTxFormTipo" data-id="ingreso">' + (LANG === "es" ? "Ingreso" : "Income") + '</button></div>';
+  h += '<div class="form-stack">';
+  h += '<div class="goal-field"><label>' + (LANG === "es" ? "Cantidad" : "Amount") + ' ' + sym() + '</label><input type="text" inputmode="decimal" class="big-amount-input" id="tx-monto" data-scope="txForm" data-field="monto" placeholder="0.00" value="' + esc(f.monto) + '"></div>';
+  h += '<div class="goal-field"><label>' + (LANG === "es" ? "Descripción" : "Description") + '</label><input type="text" id="tx-desc" data-scope="txForm" data-field="descripcion" maxlength="60" placeholder="' + (esIngreso ? (LANG === "es" ? "Pago del trabajo" : "Paycheck") : "Publix") + '" value="' + esc(f.descripcion) + '"></div>';
+  h += '<div class="goal-grid"><div class="goal-field"><label>' + t("categoriaDetalleLbl") + '</label><select id="tx-cat" data-scope="txForm" data-field="categoria"><option value="">' + (LANG === "es" ? "Automática" : "Automatic") + '</option>';
+  cats.forEach((c) => { h += '<option value="' + c + '"' + (f.categoria === c ? " selected" : "") + '>' + esc(t("cat_" + c)) + '</option>'; });
+  if (f.categoria && cats.indexOf(f.categoria) === -1) h += '<option value="' + esc(f.categoria) + '" selected>' + esc(t("cat_" + f.categoria)) + '</option>';
+  h += '</select></div>';
+  h += '<div class="goal-field"><label>' + t("fechaDetalleLbl") + '</label><input type="date" id="tx-fecha" data-scope="txForm" data-field="fecha" value="' + esc(f.fecha) + '"></div></div>';
+  h += '<div class="goal-field"><label>' + t("cuentaDetalleLbl") + '</label><select id="tx-cuenta" data-scope="txForm" data-field="cuenta"><option value="">' + (LANG === "es" ? "Efectivo / sin cuenta" : "Cash / no account") + '</option>';
+  state.localAccounts.forEach((a) => { h += '<option value="' + esc(a.account_id) + '"' + (f.cuenta === a.account_id ? " selected" : "") + '>' + esc(a.name + (a.mask ? " ••" + a.mask : "") + " · " + cuentaTipoLabel(cuentaTipo(a))) + '</option>'; });
+  h += '</select></div>';
+  h += '</div>';
+  if (state.localAccounts.length > 0) h += '<p class="opt-row-sub" style="margin-top:8px;">' + (LANG === "es" ? "El saldo de la cuenta elegida se ajusta solo." : "The chosen account's balance updates on its own.") + '</p>';
+  if (f.error) h += '<p class="form-error">' + esc(f.error) + '</p>';
+  h += '<button class="pay-trigger" style="margin-top:14px;" data-action="guardarMovimiento">' + (LANG === "es" ? "Guardar" : "Save") + '</button>';
+  h += '</div></div>';
+  return h;
 }
 
 function renderPinScreen() {
@@ -99,7 +160,7 @@ function renderPinScreen() {
   }
   if (state.pinError) html += '<p class="pin-error">' + esc(state.pinError) + '</p>';
   if (state.confirmPinReset) {
-    html += '<div class="pin-reset-confirm"><p>' + (LANG === "es" ? "Esto borrará solamente el PIN y la huella guardados en este teléfono. No borra bancos, pagos ni movimientos." : "This only removes the PIN and biometrics stored on this phone. It does not delete financial data.") + '</p><div><button class="pill-btn confirm" data-action="confirmResetPin">' + (LANG === "es" ? "Sí, restablecer" : "Reset") + '</button><button class="pill-btn" data-action="cancelResetPin">' + (LANG === "es" ? "Cancelar" : "Cancel") + '</button></div></div>';
+    html += '<div class="pin-reset-confirm"><p>' + (LANG === "es" ? "Esto borrará solamente el PIN y la huella guardados en este teléfono. No borra cuentas, pagos ni movimientos." : "This only removes the PIN and biometrics stored on this phone. It does not delete financial data.") + '</p><div><button class="pill-btn confirm" data-action="confirmResetPin">' + (LANG === "es" ? "Sí, restablecer" : "Reset") + '</button><button class="pill-btn" data-action="cancelResetPin">' + (LANG === "es" ? "Cancelar" : "Cancel") + '</button></div></div>';
   } else {
     html += '<button class="pin-reset-link" data-action="askResetPin">' + (LANG === "es" ? "El PIN no funciona" : "PIN is not working") + '</button>';
   }
@@ -119,8 +180,6 @@ function renderSelector() {
   html += '<h1 class="selector-title">' + t("selectorTitle") + '</h1>';
   html += '<p class="selector-hint">' + t("selectorHint") + '</p>';
 
-  if (state.cloudBusy) html += '<p class="opt-row-sub" style="text-align:left;margin:0 0 8px;">' + t("esperaServidorMsg") + '</p>';
-  html += renderBancoNubePanel();
   html += '<p class="opt-row-sub" style="text-align:center;margin:6px 0 -4px;">v' + APP_VERSION.replace("v", "") + ' \u00b7 <button data-action="actualizar" style="background:none;border:none;color:var(--accent);font:inherit;padding:0;cursor:pointer;">' + t("update") + '</button></p>';
   state.profiles.forEach((p) => {
     const initial = (p.nombre || "?").trim().charAt(0).toUpperCase();
@@ -148,7 +207,7 @@ function renderSelector() {
 }
 
 function renderTxDetalleSheet() {
-  const tx = state.cloudTransactions.find((t) => t.id === state.showTxDetalle);
+  const tx = state.localTxs.find((t) => t.id === state.showTxDetalle);
   if (!tx) return "";
   const comp = comparaConPromedioCategoria(tx);
   let h = '<div class="options-overlay">';
@@ -189,6 +248,11 @@ function renderTxDetalleSheet() {
     }
     h += '</div>';
   }
+  if (state.confirmDeleteTxId === tx.id) {
+    h += '<div class="confirm-row" style="margin-top:12px;"><span>' + (LANG === "es" ? "¿Borrar este movimiento?" : "Delete this transaction?") + (tx.ajustaSaldo || tx.ajustaTarjeta ? ' ' + (LANG === "es" ? "El saldo de la cuenta vuelve a como estaba." : "The account balance goes back to what it was.") : "") + '</span><div class="confirm-row-btns"><button class="pill-btn confirm" data-action="removeTx" data-id="' + esc(tx.id) + '">' + t("yesDelete") + '</button><button class="pill-btn" data-action="cancelDeleteTx">' + t("cancel") + '</button></div></div>';
+  } else {
+    h += '<div class="tx-btn-row" style="margin-top:12px;"><button class="pill-btn" style="flex:1;" data-action="editarMovimiento" data-id="' + esc(tx.id) + '">' + icon("pencil") + ' ' + (LANG === "es" ? "Editar" : "Edit") + '</button><button class="pill-btn danger" style="flex:1;" data-action="askDeleteTx" data-id="' + esc(tx.id) + '">' + (LANG === "es" ? "Borrar" : "Delete") + '</button></div>';
+  }
   h += '</div></div>';
   return h;
 }
@@ -211,14 +275,14 @@ function renderConsentimientoSheet() {
 
 function renderLoanBankPicker(loanId) {
   const query = String(state.bankExpenseSearch || "").trim().toLowerCase();
-  let expenses = state.cloudTransactions.filter((tx) => toNum(tx.monto) < 0);
+  let expenses = state.localTxs.filter((tx) => toNum(tx.monto) < 0);
   if (query) expenses = expenses.filter((tx) => String(tx.merchant_name || tx.descripcion || "").toLowerCase().indexOf(query) !== -1);
   expenses.sort((a, b) => String(b.fecha || "").localeCompare(String(a.fecha || "")));
   expenses = expenses.slice(0, 60);
   let h = '<div class="sub-add-picker" id="loan-bank-picker">';
   h += '<input type="search" id="loan-bank-search" placeholder="' + (LANG === "es" ? "Buscar por nombre" : "Search by name") + '" data-scope="bankExpenseSearch" value="' + esc(state.bankExpenseSearch || "") + '" style="width:100%;margin-bottom:8px;">';
   if (expenses.length === 0) {
-    h += '<div class="empty-state">' + (LANG === "es" ? "No hay movimientos del banco todavía." : "No bank transactions yet.") + '</div>';
+    h += '<div class="empty-state">' + (LANG === "es" ? "No hay movimientos todavía." : "No transactions yet.") + '</div>';
   } else {
     expenses.forEach((tx) => {
       h += '<button class="bank-expense-choice" data-action="setLoanPagoFromTx" data-id="' + loanId + '" data-tx-id="' + esc(tx.id) + '">';
@@ -253,9 +317,9 @@ function renderPartnerDashboardSheet() {
   let h = '<div class="options-overlay"><div class="options-sheet" style="max-height:88vh;">';
   h += '<div class="options-head"><h2>' + esc(nombre) + '</h2><button class="options-close" data-action="closePartnerDashboard">' + icon("close") + '</button></div>';
 
-  const depositoCuentas = state.cloudAccounts.filter((a) => String(a.type || "").toLowerCase() === "depository" && state.accountOwner[a.account_id] === "partner");
+  const depositoCuentas = state.localAccounts.filter((a) => String(a.type || "").toLowerCase() === "depository" && state.accountOwner[a.account_id] === "partner");
   const debito = depositoCuentas.reduce((sum, a) => sum + Math.max(toNum(a.balance_available != null ? a.balance_available : a.balance_current), 0), 0);
-  const cards = state.cloudAccounts.filter((a) => a.type === "credit" && state.accountOwner[a.account_id] === "partner");
+  const cards = state.localAccounts.filter((a) => a.type === "credit" && state.accountOwner[a.account_id] === "partner");
   const deuda = cards.reduce((sum, c) => sum + Math.max(toNum(c.balance_current), 0), 0);
   const limite = cards.reduce((sum, c) => sum + Math.max(toNum(c.balance_limit), 0), 0);
   const disponible = Math.max(limite - deuda, 0);
@@ -275,7 +339,7 @@ function renderPartnerDashboardSheet() {
     });
   }
 
-  const txsPartner = state.cloudTransactions.filter((tx) => state.accountOwner[tx.account_id] === "partner");
+  const txsPartner = state.localTxs.filter((tx) => state.accountOwner[tx.account_id] === "partner");
   const gastosPartner = txsPartner.filter((tx) => toNum(tx.monto) < 0 && String(tx.fecha || "").slice(0, 7) === monthKey());
   if (gastosPartner.length > 0) {
     const porCategoria = {};
@@ -311,7 +375,7 @@ function renderExportSheet() {
 }
 
 function renderOpcionesTab() {
-  let h = renderBancoNubePanel(true);
+  let h = "";
 
   const activeProfile = state.profiles.find((p) => p.id === state.activeProfileId);
   let pinConfigured = false;
@@ -320,7 +384,7 @@ function renderOpcionesTab() {
   if (isAndroidShell()) {
     h += '<p class="hint" style="margin:2px 0 0;">' + (LANG === "es" ? "Ya la protege el PIN y la huella nativos de la app." : "Already protected by the app's native PIN and biometrics.") + '</p>';
     h += '<button class="pill-btn" style="margin-top:10px;" data-action="requestChangePinNative">' + (LANG === "es" ? "Cambiar PIN" : "Change PIN") + '</button>';
-    h += '<p class="hint" style="margin-top:5px;">' + (LANG === "es" ? "Cambiar el PIN borra tus datos guardados por seguridad. Tendrás que conectar tu banco de nuevo." : "Changing the PIN wipes your saved data for security. You'll need to connect your bank again.") + '</p>';
+    h += '<p class="hint" style="margin-top:5px;">' + (LANG === "es" ? "Cambiar el PIN borra por seguridad todos los datos guardados en este teléfono. Copia un respaldo antes (abajo, en Datos)." : "Changing the PIN wipes all data stored on this phone for security. Copy a backup first (below, under Data).") + '</p>';
   } else {
   const pinSetupLen = String(state.pinSetupInput || "").length;
   h += '<div class="pin-setup-row compact"><input aria-label="' + (LANG === "es" ? "PIN de 6 dígitos" : "6-digit PIN") + '" id="pin-setup-input" data-scope="pinSetup" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="new-password" placeholder="\u2022\u2022\u2022\u2022\u2022\u2022" value="' + esc(state.pinSetupInput) + '">';
@@ -391,11 +455,31 @@ function renderOpcionesTab() {
   h += '</div>';
   h += '<div class="opt-slider-row"><input type="range" min="0" max="100" step="1" id="savings-rate-input" data-scope="savingsRate" value="' + state.savingsRate + '"><div class="opt-slider-val">' + state.savingsRate + '%</div></div></div>';
 
-  h += '<div class="panel"><p class="opt-section-title">' + t("secDatos") + '</p><div class="opt-btn-stack">';
+  h += '<div class="panel"><p class="opt-section-title">' + t("secDatos") + '</p>';
+  h += '<p class="hint" style="margin:0 0 10px;">' + (LANG === "es" ? "Tus datos viven solo en este teléfono, sin banco ni servidor. Copia un respaldo de vez en cuando y guárdalo en una nota o en tu correo." : "Your data lives only on this phone, with no bank or server. Copy a backup now and then and keep it in a note or your email.") + '</p>';
+  h += '<div class="opt-btn-stack">';
+  h += '<button class="pill-btn wide" data-action="copiarRespaldo">' + icon("receipt") + ' ' + (LANG === "es" ? "Copiar respaldo" : "Copy backup") + '</button>';
+  h += '<button class="pill-btn wide" data-action="abrirRestaurarRespaldo">' + (LANG === "es" ? "Restaurar respaldo" : "Restore backup") + '</button>';
   h += '<button class="pill-btn wide update" data-action="actualizar">' + t("update") + (UPDATE_AVAILABLE ? '<span class="dot"></span>' : '') + '</button>';
-  h += '</div></div>';
+  h += '</div>';
+  if (state.respaldoMsg) h += '<p class="opt-row-sub" style="margin-top:8px;">' + esc(state.respaldoMsg) + '</p>';
+  const rr = state.restaurarRespaldo;
+  if (rr) {
+    h += '<div class="restore-box">';
+    if (!rr.confirmar) {
+      h += '<label class="opt-row-sub" for="restore-textarea">' + (LANG === "es" ? "Pega aquí el texto del respaldo" : "Paste the backup text here") + '</label>';
+      h += '<textarea id="restore-textarea" data-scope="restaurarTexto" rows="4" spellcheck="false" style="width:100%;margin-top:6px;">' + esc(rr.texto) + '</textarea>';
+      if (rr.error) h += '<p class="form-error">' + esc(rr.error) + '</p>';
+      h += '<div style="display:flex;gap:8px;margin-top:8px;"><button class="pill-btn confirm" style="flex:1;" data-action="pedirConfirmarRestaurar">' + (LANG === "es" ? "Continuar" : "Continue") + '</button><button class="pill-btn" style="flex:1;" data-action="cerrarRestaurarRespaldo">' + t("cancel") + '</button></div>';
+    } else {
+      h += '<p class="opt-row-sub">' + (LANG === "es" ? "Esto reemplaza todos los datos de este perfil por los del respaldo" : "This replaces all of this profile's data with the backup") + (rr.fecha ? ' (' + esc(new Date(rr.fecha).toLocaleDateString(LANG === "es" ? "es-ES" : "en-US")) + ')' : "") + '.</p>';
+      h += '<div style="display:flex;gap:8px;margin-top:8px;"><button class="pill-btn confirm" style="flex:1;" data-action="confirmarRestaurar">' + (LANG === "es" ? "Sí, restaurar" : "Yes, restore") + '</button><button class="pill-btn" style="flex:1;" data-action="cerrarRestaurarRespaldo">' + t("cancel") + '</button></div>';
+    }
+    h += '</div>';
+  }
+  h += '</div>';
 
-  h += '<p class="options-footer-meta">' + (state.cloudLastSync ? t("ultimaActualizacionLbl") + ': ' + esc(new Date(state.cloudLastSync).toLocaleString(LANG === "es" ? "es-ES" : "en-US")) + ' · ' : "") + 'v' + APP_VERSION.replace("v", "") + ' · ' + BUILD_DATE + '</p>';
+  h += '<p class="options-footer-meta">' + 'v' + APP_VERSION.replace("v", "") + ' · ' + BUILD_DATE + '</p>';
   return h;
 }
 
@@ -616,22 +700,25 @@ function renderApp() {
   html += '</div>';
 
   if (tab !== "inicio") {
-    html += '<div class="tab-subheader"><h2>' + t(tab === "cuentas" ? "tabCuentas" : tab === "insights" ? "tabInsights" : tab === "opciones" ? "optionsTitle" : tab === "tarjetas" ? (LANG === "es" ? "Tarjetas" : "Cards") : tab === "trabajo" ? "tabTrabajo" : "tabHistorial") + '</h2></div>';
+    html += '<div class="tab-subheader"><h2>' + (tab === "tarjetas" ? (LANG === "es" ? "Tarjetas" : "Cards") : t(tab === "cuentas" ? "tabCuentas" : tab === "insights" ? "tabInsights" : tab === "opciones" ? "optionsTitle" : tab === "trabajo" ? "tabTrabajo" : "tabHistorial")) + '</h2></div>';
   }
 
   if (tab === "inicio") {
     const debitoBanco = saldoDebitoBanco();
-    const patrimonioNeto = debitoBanco + toNum(state.ahorroActual);
-    const disponibleHoy = patrimonioNeto;
-    const tarjetasReales = cloudCreditCards();
+    const ahorroTotal = ahorroTotalLocal();
+    const tarjetasReales = localCreditCards();
     const deudaTarjetas = tarjetasReales.length > 0
       ? tarjetasReales.reduce((sum, card) => sum + Math.max(toNum(card.balance_current), 0), 0)
       : t2.totalDeuda;
+    const deudaPrestamos = state.loans.reduce((sum, loan) => sum + Math.max(toNum(loan.saldoTotal), 0), 0);
+    const patrimonioNeto = debitoBanco + ahorroTotal - deudaTarjetas - deudaPrestamos;
     html += '<div class="hero-card">';
     html += '<span class="hero-lbl">' + t("patrimonioNetoLbl") + '</span>';
     html += '<div class="hero-val' + (patrimonioNeto < 0 ? " neg" : "") + '">' + (patrimonioNeto < 0 ? "\u2212" : "") + sym() + fmt0(Math.abs(patrimonioNeto)) + '</div>';
-    html += '<div class="hero-sub"><span>' + t("disponibleHoyLbl") + '</span><b>' + sym() + fmt0(disponibleHoy) + '</b></div>';
+    html += '<div class="hero-sub"><span>' + t("disponibleHoyLbl") + '</span><b>' + sym() + fmt0(debitoBanco) + '</b></div>';
+    html += '<div class="hero-actions"><button class="hero-action" data-action="nuevoMovimiento" data-id="gasto">' + icon("plus") + '<span>' + (LANG === "es" ? "Gasto" : "Expense") + '</span></button><button class="hero-action" data-action="nuevoMovimiento" data-id="ingreso">' + icon("plus") + '<span>' + (LANG === "es" ? "Ingreso" : "Income") + '</span></button></div>';
     html += '</div>';
+    html += renderCuentasPanel();
     const smartAdvice = computeSmartAdvice();
     if (smartAdvice.length) {
       html += '<div class="panel smart-advice-panel"><div class="panel-head-row"><h2>' + (LANG === "es" ? "Qué hacer ahora" : "What to do now") + '</h2></div>';
@@ -663,9 +750,9 @@ function renderApp() {
       html += '</div>';
     }
     html += '<div class="summary">';
-    html += '<div class="sum-card"><div class="sum-label">' + t("debitoLbl") + '</div><div class="sum-val blue">' + sym() + fmt0(debitoBanco) + '</div><div class="opt-row-sub">' + (state.authToken ? (LANG === "es" ? "Saldo automático del banco" : "Automatic bank balance") : (LANG === "es" ? "Conecta el banco para cargarlo" : "Connect the bank to load it")) + '</div></div>';
+    html += '<div class="sum-card"><div class="sum-label">' + t("debitoLbl") + '</div><div class="sum-val blue">' + sym() + fmt0(debitoBanco) + '</div><div class="opt-row-sub">' + (state.localAccounts.some((a) => cuentaTipo(a) === "debito") ? (LANG === "es" ? "Suma de tus cuentas" : "Sum of your accounts") : (LANG === "es" ? "Agrega una cuenta arriba" : "Add an account above")) + '</div></div>';
     html += '<div class="sum-card"><div class="sum-label">' + t("debesTarjetas") + '</div><div class="sum-val red">' + sym() + fmt0(deudaTarjetas) + '</div></div>';
-    html += '<div class="sum-card"><div class="sum-label">' + t("ahorradoActual") + '</div><div class="sum-val green">' + sym() + fmt0(toNum(state.ahorroActual)) + '</div><div class="opt-row-sub">' + (LANG === "es" ? "Ahorro en efectivo" : "Cash savings") + '</div></div>';
+    html += '<div class="sum-card"><div class="sum-label">' + t("ahorradoActual") + '</div><div class="sum-val green">' + sym() + fmt0(ahorroTotal) + '</div><div class="opt-row-sub">' + (LANG === "es" ? "Cuentas de ahorro y efectivo" : "Savings accounts and cash") + '</div></div>';
     html += '<div class="sum-card"><div class="sum-label">' + t("disponibleMes") + '</div><div class="sum-val blue">' + (t2.disponibleBruto >= 0 ? "" : "-") + sym() + fmt0(Math.abs(t2.disponibleBruto)) + '</div><span class="status-pill ' + t2.liveStatus.key + '">' + t2.liveStatus.label + '</span></div>';
     html += '</div>';
     html += '<div class="summary">';
@@ -677,14 +764,14 @@ function renderApp() {
       const sugGustos = debitoBase * 0.2;
       const resultadoMes = t2.ingresoEfectivo > 0 ? computeResultado(t2) : null;
       const ahorroBase = resultadoMes && !resultadoMes.insuficiente ? resultadoMes.ahorro : t2.disponibleBruto * (state.savingsRate / 100);
-      const pendienteObjetivos = state.goals.reduce((sum, goal) => sum + Math.max(toNum(goal.montoObjetivo) - Math.min(toNum(state.ahorroActual), toNum(goal.montoObjetivo)), 0), 0);
+      const pendienteObjetivos = state.goals.reduce((sum, goal) => sum + Math.max(toNum(goal.montoObjetivo) - Math.min(ahorroTotalLocal(), toNum(goal.montoObjetivo)), 0), 0);
       const aporteObjetivosMensual = pendienteObjetivos > 0 ? pendienteObjetivos / 12 : 0;
       const pesoObjetivo = state.objetivo === "ahorro" ? 1 : state.objetivo === "credito" ? 0.35 : 0.7;
       const sugAhorro = Math.min(Math.max(ahorroBase, aporteObjetivosMensual * pesoObjetivo), Math.max(t2.disponibleBruto, 0));
       const insGustos = computeInsights();
       const mkActual = monthKey();
       const fijosPagadosEsteMes = state.subs.filter((sub) => sub.merchantKey && gastoFijoPagadoEsteMes(sub)).reduce((a, sub) => { const ux = gastoFijoUltimaTx(sub); return a + (ux ? Math.abs(toNum(ux.monto)) : toNum(sub.monto)); }, 0);
-      const suscripcionesEsteMes = state.cloudTransactions.filter((tx) => toNum(tx.monto) < 0 && String(tx.fecha).slice(0, 7) === mkActual && (tx.categoria === "suscripciones" || tx.categoria === "streaming")).reduce((a, tx) => a + Math.abs(toNum(tx.monto)), 0);
+      const suscripcionesEsteMes = state.localTxs.filter((tx) => toNum(tx.monto) < 0 && String(tx.fecha).slice(0, 7) === mkActual && (tx.categoria === "suscripciones" || tx.categoria === "streaming")).reduce((a, tx) => a + Math.abs(toNum(tx.monto)), 0);
       const gastadoGustos = Math.max(insGustos.totalActual - fijosPagadosEsteMes - suscripcionesEsteMes, 0);
       html += '<div class="panel"><h2>' + t("esteMesSugerenciasTitle") + '</h2>';
       const pctGustos = sugGustos > 0 ? Math.min((gastadoGustos / sugGustos) * 100, 100) : 0;
@@ -732,7 +819,7 @@ function renderApp() {
       html += '<button class="icon-pencil' + (state.editingGoals ? " done" : "") + '" data-action="toggleEditGoals">' + (state.editingGoals ? icon("check") : icon("pencil")) + '</button></div>';
       state.goals.forEach((g) => {
       const objetivo = toNum(g.montoObjetivo);
-      const actual = Math.min(toNum(state.ahorroActual), objetivo);
+      const actual = Math.min(ahorroTotalLocal(), objetivo);
       const pct = objetivo > 0 ? Math.min((actual / objetivo) * 100, 100) : 0;
       if (state.confirmDeleteGoalId === g.id) {
         html += '<div class="confirm-row"><span>' + esc(t("confirmDeleteGoalMsg")(g.nombre || t("goalNombrePh"))) + '</span><div class="confirm-row-btns"><button class="pill-btn confirm" data-action="removeGoal" data-id="' + g.id + '">' + t("yesDelete") + '</button><button class="pill-btn" data-action="cancelDeleteGoal">' + t("cancel") + '</button></div></div>';
@@ -760,7 +847,7 @@ function renderApp() {
     }
     html += '<div class="panel"><div class="panel-head-row"><div><h2 style="margin-bottom:0;">' + t("subsTitle") + '</h2></div><div class="panel-head-actions"><button class="icon-pencil sub-add-trigger" data-action="toggleSubPresetPicker">' + icon("plus") + '</button><button class="icon-pencil' + (state.editingSubs ? " done" : "") + '" data-action="toggleEditSubs">' + (state.editingSubs ? icon("check") : icon("pencil")) + '</button></div></div>';
     if (state.subPresetPicker) {
-      const bankExpenses = state.cloudTransactions
+      const bankExpenses = state.localTxs
         .filter((tx) => toNum(tx.monto) < 0 && !state.subs.some((sub) => String(sub.matchedBankTxId || "") === String(tx.id)))
         .slice();
       if (state.bankExpenseSort === "monto") {
@@ -774,11 +861,12 @@ function renderApp() {
       }
       const bankQuery = String(state.bankExpenseSearch || "").trim().toLowerCase(); const filteredBankExpenses = bankQuery ? bankExpenses.filter((tx) => String(tx.merchant_name || tx.descripcion || "").toLowerCase().indexOf(bankQuery) !== -1) : bankExpenses; filteredBankExpenses.splice(80);
       html += '<div class="sub-add-picker bank-expense-picker" id="bank-expense-picker">';
-      html += '<div class="bank-expense-picker-head"><b>' + (LANG === "es" ? "Selecciona un gasto del banco" : "Select a bank expense") + '</b><button class="icon-del" data-action="toggleSubPresetPicker">' + icon("close") + '</button></div>';
+      html += '<div class="bank-expense-picker-head"><b>' + (LANG === "es" ? "Elige un gasto o agrégalo a mano" : "Pick an expense or add one by hand") + '</b><button class="icon-del" data-action="toggleSubPresetPicker">' + icon("close") + '</button></div>';
+      html += '<button class="pill-btn wide confirm" style="margin-top:8px;" data-action="addSub">' + icon("plus") + ' ' + (LANG === "es" ? "Agregar pago fijo a mano" : "Add a fixed bill by hand") + '</button>';
       html += '<input type="search" id="bank-expense-search" placeholder="' + (LANG === "es" ? "Buscar por nombre" : "Search by name") + '" data-scope="bankExpenseSearch" value="' + esc(state.bankExpenseSearch || "") + '" style="width:100%;margin:8px 0;">';
       html += '<div class="bank-expense-sort"><button class="' + (state.bankExpenseSort === "fecha" ? "active" : "") + '" data-action="setBankExpenseSort" data-id="fecha">' + (LANG === "es" ? "Recientes" : "Recent") + '</button><button class="' + (state.bankExpenseSort === "monto" ? "active" : "") + '" data-action="setBankExpenseSort" data-id="monto">' + (LANG === "es" ? "Menor a mayor" : "Low to high") + '</button><button class="' + (state.bankExpenseSort === "monto_desc" ? "active" : "") + '" data-action="setBankExpenseSort" data-id="monto_desc">' + (LANG === "es" ? "Mayor a menor" : "High to low") + '</button><button class="' + (state.bankExpenseSort === "nombre" ? "active" : "") + '" data-action="setBankExpenseSort" data-id="nombre">' + (LANG === "es" ? "Por nombre" : "By name") + '</button></div>';
       if (filteredBankExpenses.length === 0) {
-        html += '<div class="empty-state">' + (LANG === "es" ? "No hay gastos bancarios disponibles." : "No bank expenses are available.") + '</div>';
+        html += '<div class="empty-state">' + (LANG === "es" ? "No hay gastos guardados que coincidan." : "No saved expenses match.") + '</div>';
       } else {
         filteredBankExpenses.forEach((tx) => {
           html += '<button class="bank-expense-choice" data-action="addSubFromBankTx" data-id="' + esc(tx.id) + '">';
@@ -925,7 +1013,7 @@ function renderApp() {
         html += '<div class="pay-config" style="margin-top:8px;"><label>' + t("loanFrecLbl") + '</label><div class="seg" style="width:100%;">';
         [["semanal", "paySemanal"], ["quincenal", "payQuincenal"], ["mensual", "payMensual"]].forEach((f) => { html += '<button style="flex:1;" class="' + (l.frecuencia === f[0] ? "active" : "") + '" data-action="setLoanFrec" data-id="' + l.id + '" data-freq="' + f[0] + '">' + t(f[1]) + '</button>'; });
         html += '</div></div>';
-        html += '<div class="pay-config"><label>' + (LANG === "es" ? "Pago desde el banco" : "Payment from bank") + '</label><button class="pill-btn wide" data-action="toggleLoanBankPicker" data-id="' + l.id + '">' + (l.ultimoPago ? (LANG === "es" ? "Cambiar (\u00faltimo: " : "Change (last: ") + esc(formatDate(l.ultimoPago)) + ')' : (LANG === "es" ? "Seleccionar pago del banco" : "Select payment from bank")) + '</button>';
+        html += '<div class="pay-config"><label>' + (LANG === "es" ? "Pago vinculado a un movimiento" : "Payment linked to a transaction") + '</label><button class="pill-btn wide" data-action="toggleLoanBankPicker" data-id="' + l.id + '">' + (l.ultimoPago ? (LANG === "es" ? "Cambiar (\u00faltimo: " : "Change (last: ") + esc(formatDate(l.ultimoPago)) + ')' : (LANG === "es" ? "Elegir el movimiento del pago" : "Pick the payment transaction")) + '</button>';
         html += '<p class="hint" style="margin:5px 0 0;">' + (LANG === "es" ? "Si aún no se te ha cobrado, deja el pago mensual escrito a mano arriba." : "If you haven't been charged yet, leave the monthly payment typed in by hand above.") + '</p></div>';
         if (state.loanBankPicker === l.id) html += renderLoanBankPicker(l.id);
         if (pago > 0 && saldo > 0) {
@@ -956,7 +1044,7 @@ function renderApp() {
   if (tab === "tarjetas") {
     if (state.payFlash) html += '<div class="flash">' + icon("check") + ' ' + t("pagoRegistrado") + '</div>';
 
-    const cloudCards = cloudCreditCards();
+    const cloudCards = localCreditCards();
     const cardStats = cloudCards.map((card) => {
       const balance = Math.max(toNum(card.balance_current), 0);
       const limit = Math.max(toNum(card.balance_limit), 0);
@@ -972,7 +1060,7 @@ function renderApp() {
     const totalInterestMonth = cardStats.reduce((sum, item) => sum + item.monthlyInterest, 0);
     const overallUtilization = totalCardLimit > 0 ? totalCardBalance / totalCardLimit * 100 : null;
     const unpaidBills = state.subs.filter((sub) => sub.pagadoMes !== monthKey()).reduce((sum, sub) => sum + Math.max(toNum(sub.monto), 0), 0);
-    const safeExtra = Math.max(saldoDebitoBanco() + toNum(state.ahorroActual) - unpaidBills - 300, 0);
+    const safeExtra = Math.max(saldoDebitoBanco() + ahorroTotalLocal() - unpaidBills - 300, 0);
     const rankedCards = cardStats.slice().sort((a, b) => {
       const aHigh = a.utilization != null && a.utilization > 30 ? 1 : 0;
       const bHigh = b.utilization != null && b.utilization > 30 ? 1 : 0;
@@ -983,7 +1071,7 @@ function renderApp() {
     const priorityCard = rankedCards.find((item) => item.balance > 0) || null;
 
     if (cloudCards.length > 0) {
-      html += '<div class="panel"><div class="panel-head-row"><h2 style="margin-bottom:0;">' + t("tarjetasNubeTitle") + '</h2><span class="sync-badge">' + icon("bank") + t("sincronizadoLbl") + '</span></div>';
+      html += '<div class="panel"><div class="panel-head-row"><h2 style="margin-bottom:0;">' + (LANG === "es" ? "Tus tarjetas" : "Your cards") + '</h2><button class="icon-pencil" data-action="nuevaCuenta" data-id="credito" aria-label="' + (LANG === "es" ? "Agregar tarjeta" : "Add card") + '">' + icon("plus") + '</button></div>';
       const ccGrads = [
         "linear-gradient(140deg,#1B4E8C 0%,#0C2C52 55%,#081E39 100%)",
         "linear-gradient(140deg,#B3202E 0%,#7A1220 55%,#4A0A14 100%)",
@@ -1006,6 +1094,7 @@ function renderApp() {
         h += '<div class="cc-number">\u2022\u2022\u2022\u2022&nbsp;&nbsp;\u2022\u2022\u2022\u2022&nbsp;&nbsp;\u2022\u2022\u2022\u2022&nbsp;&nbsp;' + (c.mask ? esc(c.mask) : "\u2022\u2022\u2022\u2022") + '</div>';
         h += '<div class="cc-bottom"><span class="cc-label">' + t("debesAhoraLbl") + '</span><span class="cc-balance">' + sym() + fmt0(saldo) + '</span></div>';
         h += '<div class="cc-detail">';
+        h += '<div class="cc-actions"><span role="button" class="cc-action primary" data-action="pagarTarjeta" data-id="' + esc(c.account_id) + '">' + (LANG === "es" ? "Registrar pago" : "Record payment") + '</span><span role="button" class="cc-action" data-action="editarCuenta" data-id="' + esc(c.account_id) + '">' + icon("pencil") + ' ' + (LANG === "es" ? "Editar" : "Edit") + '</span></div>';
         if (state.coupleMode) {
           const selfLabel = state.coupleNameSelf || (LANG === "es" ? "Yo" : "Me");
           const partnerLabel = state.coupleNamePartner || (LANG === "es" ? "Mi pareja" : "Partner");
@@ -1062,12 +1151,16 @@ function renderApp() {
         html += '</div>' + renderCreditoTotal(cloudCards);
       }
       html += '</div>';
+    } else {
+      html += '<div class="panel"><div class="panel-head-row"><h2 style="margin-bottom:0;">' + (LANG === "es" ? "Tus tarjetas" : "Your cards") + '</h2></div>';
+      html += '<div class="empty-state">' + (LANG === "es" ? "Agrega tus tarjetas con lo que debes, el límite y el APR. La app te dice cuál pagar primero." : "Add your cards with balance, limit and APR. The app tells you which one to pay first.") + '</div>';
+      html += '<button class="pay-trigger" data-action="nuevaCuenta" data-id="credito">' + icon("plus") + ' ' + (LANG === "es" ? "Agregar tarjeta" : "Add card") + '</button></div>';
     }
 
     html += '<div class="panel cards-dashboard">';
     html += '<div class="panel-head-row"><div><h2>' + (LANG === "es" ? "Estadísticas de tus tarjetas" : "Your card statistics") + '</h2><p class="hint">' + (LANG === "es" ? "Análisis calculado con saldos, límites e intereses disponibles." : "Analysis based on available balances, limits and interest rates.") + '</p></div></div>';
     if (cloudCards.length === 0) {
-      html += '<div class="empty-state">' + (LANG === "es" ? "Conecta una tarjeta bancaria para ver su análisis." : "Connect a bank card to see its analysis.") + '</div>';
+      html += '<div class="empty-state">' + (LANG === "es" ? "Cuando agregues una tarjeta, aquí verás su análisis." : "Once you add a card, its analysis shows up here.") + '</div>';
     } else {
       html += '<div class="card-stat-grid">';
       html += '<div class="card-stat"><span>' + (LANG === "es" ? "Deuda total" : "Total debt") + '</span><b style="color:var(--negative);">' + sym() + fmt0(totalCardBalance) + '</b></div>';
@@ -1245,8 +1338,8 @@ function renderApp() {
       html += '<button class="section-collapser" data-action="toggleCuentasHistorial"><span>' + icon("clock") + ' ' + t("tabHistorial") + '</span><span class="chev' + (state.cuentasHistorialAbierto ? " open" : "") + '">' + icon("chevron") + '</span></button>';
     }
     if (tab === "historial" || state.cuentasHistorialAbierto) {
-    let comprasBase = state.cloudTransactions.filter((tx) => toNum(tx.monto) < 0);
-    let recibidosBase = state.cloudTransactions.filter((tx) => toNum(tx.monto) > 0);
+    let comprasBase = state.localTxs.filter((tx) => toNum(tx.monto) < 0);
+    let recibidosBase = state.localTxs.filter((tx) => toNum(tx.monto) > 0);
     if (state.coupleMode && state.coupleNamePartner) {
       const filtro = state.historialQuien || "todos";
       if (filtro !== "todos") {
@@ -1276,7 +1369,7 @@ function renderApp() {
       if (state.historialCategoriaFiltro) compras = compras.filter((tx) => (tx.categoria || "otros") === state.historialCategoriaFiltro);
       if (state.historialSearch.trim()) {
         const q = state.historialSearch.trim().toLowerCase();
-        compras = compras.filter((tx) => (tx.descripcion || "").toLowerCase().indexOf(q) !== -1);
+        compras = compras.filter((tx) => ((tx.descripcion || "") + " " + (tx.merchant_name || "")).toLowerCase().indexOf(q) !== -1);
       }
 
       if (compras.length === 0) html += '<div class="empty-state">' + t("sinResultadosMsg") + '</div>';
@@ -1294,7 +1387,7 @@ function renderApp() {
 
       html += '</div>';
     } else {
-      html += '<div class="panel"><div class="empty-state">' + (state.authToken ? (LANG === "es" ? "Aún no hay movimientos guardados." : "No transactions saved yet.") : (LANG === "es" ? "Conecta tu banco para ver tu historial aquí." : "Connect your bank to see your history here.")) + '</div></div>';
+      html += '<div class="panel"><div class="empty-state">' + (LANG === "es" ? "Aún no hay movimientos. Agrega un gasto o un ingreso y aparecerá aquí." : "No transactions yet. Add an expense or income and it shows up here.") + '<div class="acc-add-row" style="margin-top:12px;justify-content:center;"><button class="pill-btn confirm" data-action="nuevoMovimiento" data-id="gasto">' + icon("plus") + ' ' + (LANG === "es" ? "Gasto" : "Expense") + '</button><button class="pill-btn" data-action="nuevoMovimiento" data-id="ingreso">' + icon("plus") + ' ' + (LANG === "es" ? "Ingreso" : "Income") + '</button></div>' + '</div></div>';
     }
     }
   }
@@ -1340,6 +1433,8 @@ function renderApp() {
   if (state.showExport) html += renderExportSheet();
   if (state.showPartnerDashboard) html += renderPartnerDashboardSheet();
   if (state.showTxDetalle) html += renderTxDetalleSheet();
+  if (state.accountForm) html += renderCuentaFormSheet();
+  if (state.txForm) html += renderTxFormSheet();
   if (state.subscriptionAssistKey) html += renderSubscriptionAssistSheet();
   if (state.showConsentimiento) html += renderConsentimientoSheet();
   html += '</div>';

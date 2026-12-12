@@ -8,7 +8,7 @@ function buildCashflowBuckets(period) {
   const now = new Date(); now.setHours(23, 59, 59, 999);
   const events = [];
 
-  state.cloudTransactions.forEach((tx, index) => {
+  state.localTxs.forEach((tx, index) => {
     const rawDate = String(tx.fecha_hora || tx.datetime || tx.fecha || "");
     const dateKey = rawDate.slice(0, 10);
     if (!dateKey) return;
@@ -74,7 +74,7 @@ function computeSmartAdvice() {
   }).sort((a, b) => a.due - b.due);
   const advice = [];
   const unpaidTotal = unpaid.reduce((sum, item) => sum + item.amount, 0);
-  const available = Math.max(toNum(state.debito) + toNum(state.ahorroActual), 0);
+  const available = Math.max(saldoDebitoBanco() + ahorroTotalLocal(), 0);
 
   const overdue = unpaid.filter((item) => item.days < 0);
   if (overdue.length) {
@@ -99,7 +99,7 @@ function computeSmartAdvice() {
 
       // Sugerencia especifica de quien tiene mas disponible para cubrir el faltante
       if (juntos) {
-        const depositoCuentas = state.cloudAccounts.filter((account) => String(account.type || "").toLowerCase() === "depository");
+        const depositoCuentas = state.localAccounts.filter((account) => String(account.type || "").toLowerCase() === "depository");
         const dispSelf = depositoCuentas.filter((a) => (state.accountOwner[a.account_id] || "self") === "self").reduce((sum, a) => sum + Math.max(toNum(a.balance_available != null ? a.balance_available : a.balance_current), 0), 0);
         const dispPartner = depositoCuentas.filter((a) => state.accountOwner[a.account_id] === "partner").reduce((sum, a) => sum + Math.max(toNum(a.balance_available != null ? a.balance_available : a.balance_current), 0), 0);
         if (dispSelf > 0 || dispPartner > 0) {
@@ -114,7 +114,7 @@ function computeSmartAdvice() {
     }
   }
 
-  const cards = state.cloudAccounts.filter((account) => account.type === "credit" && toNum(account.balance_current) > 0);
+  const cards = state.localAccounts.filter((account) => account.type === "credit" && toNum(account.balance_current) > 0);
   const cardsDebt = cards.reduce((sum, card) => sum + toNum(card.balance_current), 0);
   if (cardsDebt > 0) {
     cards.forEach((card) => {
@@ -161,12 +161,12 @@ function computeSmartAdvice() {
   const now2 = new Date();
   const dayOfMonth = now2.getDate();
   const thisMonthKey = monthKey();
-  const gastoEnTramo = (targetMonthKey) => state.cloudTransactions.reduce((sum, tx) => {
+  const gastoEnTramo = (targetMonthKey) => state.localTxs.reduce((sum, tx) => {
     const fecha = String(tx.fecha || "");
     if (fecha.slice(0, 7) !== targetMonthKey) return sum;
     const day = parseInt(fecha.slice(8, 10), 10) || 1;
     if (day > dayOfMonth) return sum;
-    return toNum(tx.monto) < 0 ? sum + Math.abs(toNum(tx.monto)) : sum;
+    return esGastoReal(tx) ? sum + Math.abs(toNum(tx.monto)) : sum;
   }, 0);
   const gastoEsteMes = gastoEnTramo(thisMonthKey);
   const promedios = [];
@@ -186,7 +186,12 @@ function computeSmartAdvice() {
   }
 
   if (advice.length === 0) {
-    advice.push({ level: "safe", text: LANG === "es" ? "Todos los pagos fijos de este mes están marcados como pagados." : "All fixed payments for this month are marked paid." });
+    const sinDatos = state.subs.length === 0 && state.localAccounts.length === 0 && state.localTxs.length === 0;
+    advice.push({ level: "safe", text: sinDatos
+      ? (LANG === "es" ? "Agrega tus cuentas y pagos fijos y aquí te diré qué hacer primero." : "Add your accounts and fixed payments and I'll tell you what to do first here.")
+      : state.subs.length === 0
+        ? (LANG === "es" ? "Todo en orden por ahora. Agrega tus pagos fijos para que te avise antes de cada uno." : "All good for now. Add your fixed payments so you get a heads-up before each one.")
+        : (LANG === "es" ? "Todos los pagos fijos de este mes están marcados como pagados." : "All fixed payments for this month are marked paid.") });
   }
   return advice.slice(0, 9);
 }
@@ -199,8 +204,8 @@ function computeInsights() {
 
   function txMonthKey(fecha) { return String(fecha || "").slice(0, 7); }
 
-  const gastosMesActual = state.cloudTransactions.filter((tx) => txMonthKey(tx.fecha) === mesActualKey && toNum(tx.monto) < 0);
-  const gastosMesAnterior = state.cloudTransactions.filter((tx) => txMonthKey(tx.fecha) === mesAnteriorKey && toNum(tx.monto) < 0);
+  const gastosMesActual = state.localTxs.filter((tx) => txMonthKey(tx.fecha) === mesActualKey && esGastoReal(tx));
+  const gastosMesAnterior = state.localTxs.filter((tx) => txMonthKey(tx.fecha) === mesAnteriorKey && esGastoReal(tx));
   const totalActual = gastosMesActual.reduce((a, tx) => a + Math.abs(toNum(tx.monto)), 0);
   const totalAnterior = gastosMesAnterior.reduce((a, tx) => a + Math.abs(toNum(tx.monto)), 0);
   const cambioPct = totalAnterior > 0 ? ((totalActual - totalAnterior) / totalAnterior) * 100 : null;
@@ -211,7 +216,7 @@ function computeInsights() {
   Object.keys(porCategoria).forEach((c) => { if (porCategoria[c] > topMonto) { topMonto = porCategoria[c]; topCategoria = c; } });
 
   const porComercio = {};
-  state.cloudTransactions.forEach((tx) => {
+  state.localTxs.forEach((tx) => {
     if (toNum(tx.monto) >= 0) return;
     const key = merchantKey(tx.merchant_name || tx.descripcion);
     if (!porComercio[key]) porComercio[key] = [];
@@ -279,7 +284,7 @@ function computeInsights() {
   for (let i = 5; i >= 0; i--) {
     const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
     const key = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
-    const total = state.cloudTransactions.filter((tx) => txMonthKey(tx.fecha) === key && toNum(tx.monto) < 0).reduce((a, tx) => a + Math.abs(toNum(tx.monto)), 0);
+    const total = state.localTxs.filter((tx) => txMonthKey(tx.fecha) === key && esGastoReal(tx)).reduce((a, tx) => a + Math.abs(toNum(tx.monto)), 0);
     tendenciaMeses.push({ etiqueta: (LANG === "es" ? MESES_ES : MESES_EN)[d.getMonth()].slice(0, 3), valor: total, monthKey: key });
   }
   const categoriasOrdenadas = Object.keys(porCategoria).sort((a, b) => porCategoria[b] - porCategoria[a]).slice(0, 6).map((c) => ({ etiqueta: t("cat_" + c), valor: porCategoria[c], categoria: c }));
@@ -289,7 +294,7 @@ function computeInsights() {
 
 function comparaConPromedioCategoria(tx) {
   if (!tx.categoria || toNum(tx.monto) >= 0) return null;
-  const mismos = state.cloudTransactions.filter((t) => t.categoria === tx.categoria && toNum(t.monto) < 0 && t.id !== tx.id);
+  const mismos = state.localTxs.filter((t) => t.categoria === tx.categoria && toNum(t.monto) < 0 && t.id !== tx.id);
   if (mismos.length < 2) return null;
   const promedio = mismos.reduce((a, t) => a + Math.abs(toNum(t.monto)), 0) / mismos.length;
   if (promedio <= 0) return null;
@@ -308,8 +313,8 @@ function buildSugerencias(t2, resultado) {
   }
   if (r.insuficiente) {
     s.push(t("faltan") + " " + sym() + fmt0(r.faltante) + ".");
-    const debito = toNum(state.debito);
-    const ahorro = toNum(state.ahorroActual);
+    const debito = saldoDebitoBanco();
+    const ahorro = ahorroTotalLocal();
     const completos = pagosCompletosEsteMes();
     if (!completos) s.push(t("esperaAntesDeUsar"));
     else if (debito >= r.faltante) s.push(t("usaDebito")(fmt0(r.faltante)));
@@ -321,7 +326,7 @@ function buildSugerencias(t2, resultado) {
     const prioridad = conExtra[0] || r.asignaciones[0];
     if (prioridad) {
       if (prioridad.pagoExtra > 0) {
-        const fuente = toNum(state.debito) >= prioridad.pagoTotal ? t("fuenteDebito") : t("fuenteIngreso");
+        const fuente = saldoDebitoBanco() >= prioridad.pagoTotal ? t("fuenteDebito") : t("fuenteIngreso");
         s.push(t("pagaPrimeroExtra")(prioridad.nombre || t("tarjetaFallback"), fmt0(prioridad.apr), fmt0(prioridad.pagoTotal)) + " " + fuente);
       } else s.push(t("pagaPrimeroSinExtra")(prioridad.nombre || t("tarjetaFallback"), fmt0(prioridad.apr)));
     }
@@ -329,7 +334,7 @@ function buildSugerencias(t2, resultado) {
     else if (t2.liveStatus.key === "amarillo") s.push(t("vasAjustado"));
     else s.push(t("mesApretado"));
     if (toNum(state.metaAhorro) > 0) {
-      const falta = toNum(state.metaAhorro) - toNum(state.ahorroActual);
+      const falta = toNum(state.metaAhorro) - ahorroTotalLocal();
       if (falta <= 0) s.push(t("metaCumplida")(fmt0(toNum(state.metaAhorro))));
       else if (r.ahorro > 0) s.push(t("ritmoMeta")(fmt0(r.ahorro), fmt0(toNum(state.metaAhorro)), Math.ceil(falta / r.ahorro)));
       else s.push(t("sinAhorroMeta"));
@@ -349,7 +354,7 @@ function computeTopAction(t2, resultado) {
   if (t2.ingresoEfectivo <= 0) return null;
   const faltante = t2.totalMinimos - t2.disponibleBruto;
   if (faltante > 0) {
-    const debito = toNum(state.debito);
+    const debito = saldoDebitoBanco();
     if (debito >= faltante) {
       if (!pagosCompletosEsteMes()) return { level: "amarillo", text: t("topEsperaPago") };
       return { level: "amarillo", text: t("topUsaDebito")(fmt0(faltante)) };
@@ -374,7 +379,7 @@ function computeTopAction(t2, resultado) {
 
 
 function computeResumenSemanal() {
-  if (!state.cloudTransactions || state.cloudTransactions.length === 0) return null;
+  if (!state.localTxs || state.localTxs.length === 0) return null;
   const hoy = new Date();
   const dia = (hoy.getDay() + 6) % 7; // lunes = 0
   const iniSemana = new Date(hoy); iniSemana.setDate(hoy.getDate() - dia); iniSemana.setHours(0, 0, 0, 0);
@@ -384,7 +389,7 @@ function computeResumenSemanal() {
   const dias = [0, 0, 0, 0, 0, 0, 0];
   let total = 0, prev = 0;
   const porCat = {};
-  state.cloudTransactions.forEach((tx) => {
+  state.localTxs.forEach((tx) => {
     const m = toNum(tx.monto);
     if (m >= 0) return;
     const f = String(tx.fecha).slice(0, 10);
@@ -413,10 +418,10 @@ function computeResumenSemanal() {
 
 /* Comercios donde mas gastas este mes, agrupando por nombre normalizado */
 function computeTopComercios(limite) {
-  if (!state.cloudTransactions || state.cloudTransactions.length === 0) return [];
+  if (!state.localTxs || state.localTxs.length === 0) return [];
   const mesActual = new Date().toISOString().slice(0, 7);
   const mapa = {};
-  state.cloudTransactions.forEach((tx) => {
+  state.localTxs.forEach((tx) => {
     const m = toNum(tx.monto);
     if (m >= 0) return;
     if (String(tx.fecha).slice(0, 7) !== mesActual) return;
@@ -451,7 +456,7 @@ function compute503020() {
   if (!ingreso || ingreso <= 0) return null;
   const mesActual = new Date().toISOString().slice(0, 7);
   let necesidad = 0, deseo = 0;
-  (state.cloudTransactions || []).forEach((tx) => {
+  (state.localTxs || []).forEach((tx) => {
     const m = toNum(tx.monto);
     if (m >= 0) return;
     if (String(tx.fecha).slice(0, 7) !== mesActual) return;
@@ -472,7 +477,7 @@ function computeFondoEmergencia() {
   const r = compute503020();
   const gastoEsencialMensual = r ? r.necesidad : null;
   if (!gastoEsencialMensual || gastoEsencialMensual <= 0) return null;
-  const liquido = toNum(state.ahorroActual);
+  const liquido = ahorroTotalLocal();
   const mesesCubiertos = liquido / gastoEsencialMensual;
   const metaMeses = 6;
   const metaMonto = gastoEsencialMensual * metaMeses;

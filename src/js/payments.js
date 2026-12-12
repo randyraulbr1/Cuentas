@@ -15,7 +15,7 @@ function toggleSubPagado(id) {
     pushUndo();
     const monto = toNum(s.pagadoMonto);
     if (monto > 0) {
-      if (s.pagadoFuente === "debito") state.debito = String(toNum(state.debito) + monto);
+      if (s.pagadoFuente === "debito") ajustarDebitoPrincipal(monto);
       else if (s.pagadoFuente === "ahorro") state.ahorroActual = String(toNum(state.ahorroActual) + monto);
     }
     s.pagadoMes = null; s.pagadoFuente = null; s.pagadoMonto = null;
@@ -36,7 +36,7 @@ function confirmPagoSub() {
   const monto = toNum(state.payFormMonto);
   if (monto <= 0) return;
   pushUndo();
-  if (state.payFormSource === "debito") state.debito = String(Math.max(toNum(state.debito) - monto, 0));
+  if (state.payFormSource === "debito") ajustarDebitoPrincipal(-monto);
   else if (state.payFormSource === "ahorro") state.ahorroActual = String(Math.max(toNum(state.ahorroActual) - monto, 0));
   else if (state.payFormSource === "cash") state.cash = String(Math.max(toNum(state.cash) - monto, 0));
   s.pagadoMes = monthKey();
@@ -49,9 +49,9 @@ function confirmPagoSub() {
 }
 
 function syncFixedPaymentsFromBank() {
-  if (!state.cloudTransactions || !state.cloudTransactions.length || !state.subs.length) return;
+  if (!state.localTxs || !state.localTxs.length || !state.subs.length) return;
   const currentMonth = monthKey();
-  const expenses = state.cloudTransactions.filter((tx) =>
+  const expenses = state.localTxs.filter((tx) =>
     toNum(tx.monto) < 0 && String(tx.fecha || "").slice(0, 7) === currentMonth
   );
   let changed = false;
@@ -93,7 +93,7 @@ function syncFixedPaymentsFromBank() {
 }
 
 function addSubFromBankTx(txId) {
-  const tx = state.cloudTransactions.find((item) => String(item.id) === String(txId));
+  const tx = state.localTxs.find((item) => String(item.id) === String(txId));
   if (!tx || toNum(tx.monto) >= 0) return;
   const txDate = String(tx.fecha || "").slice(0, 10);
   const currentMonth = monthKey();
@@ -130,7 +130,7 @@ function addDetectedSubscription(key) {
     render();
     return;
   }
-  const txs = state.cloudTransactions.filter((tx) => merchantKey(tx.merchant_name || tx.descripcion || "") === item.key).sort((a, b) => String(b.fecha || "").localeCompare(String(a.fecha || "")));
+  const txs = state.localTxs.filter((tx) => merchantKey(tx.merchant_name || tx.descripcion || "") === item.key).sort((a, b) => String(b.fecha || "").localeCompare(String(a.fecha || "")));
   const tx = txs[0] || null;
   const visual = typeof inferPaymentVisual === "function" ? inferPaymentVisual(item.nombre) : { icon: "tag", category: "otro" };
   const txDate = tx ? String(tx.fecha || "").slice(0, 10) : "";
@@ -222,7 +222,7 @@ function processAutoPayments() {
       const monto = Math.min(toNum(l.montoPago), toNum(l.saldoTotal) + (toNum(l.saldoTotal) * Math.max(toNum(l.tasa), 0) / 100 / (l.frecuencia === "semanal" ? 52 : l.frecuencia === "quincenal" ? 26 : 12)));
       if (monto <= 0) break;
       applyLoanPayment(l, monto, dateKeyOf(next));
-      if (l.fuenteAutomatica === "debito") state.debito = String(Math.max(toNum(state.debito) - monto, 0));
+      if (l.fuenteAutomatica === "debito") ajustarDebitoPrincipal(-monto);
       else state.ahorroActual = String(Math.max(toNum(state.ahorroActual) - monto, 0));
       if (aplicados.indexOf(l.nombre || t("loanNombrePh")) === -1) aplicados.push(l.nombre || t("loanNombrePh"));
       guard++;
@@ -327,6 +327,7 @@ function resetAll() {
   state.payFrequency = "mensual"; state.ultimoPago = ""; state.proximoPagoAjuste = ""; state.ingresosLog = []; state.loans = [];
   state.job = { nombre: "", pagoHora: "18", pagoDia: "", frecuenciaPago: "semanal", diaPago: "", horasExtraDespues: "40", multiplicadorExtra: "1.5", tipoLaboral: "w2", impuestoPct: "18", descansoPagado: false };
   state.turnos = []; state.turnoActivo = null; state.pagosTrabajo = [];
+  state.localAccounts = []; state.localTxs = []; state.accountOwner = {};
   stopTimerLoop();
   state.expandedCardIds = {}; state.confirmDeleteSubId = null; state.confirmDeleteCardId = null; state.confirmDeleteHistoryKey = null; state.payingTarget = null; state.payingSubId = null; state.payFormMonto = ""; state.confirmDeleteLoanId = null;
   scheduleSave(); rerenderPreservingFocus();
@@ -358,7 +359,7 @@ function cerrarDetalleTx() {
 }
 
 function marcarComoSuscripcion(txId, frecuencia) {
-  const tx = state.cloudTransactions.find((t) => t.id === txId);
+  const tx = state.localTxs.find((t) => t.id === txId);
   if (!tx) return;
   pushUndo();
   state.suscripcionesManuales.push({ id: uid(), nombre: tx.descripcion, monto: Math.abs(toNum(tx.monto)), frecuencia: frecuencia, ultimaFecha: String(tx.fecha).slice(0, 10) });
@@ -385,14 +386,14 @@ function setManualFrecuencia(id, frecuencia) {
 }
 
 function abrirMarcarGastoFijo() {
-  const tx = state.cloudTransactions.find((t) => t.id === state.showTxDetalle);
+  const tx = state.localTxs.find((t) => t.id === state.showTxDetalle);
   state.showMarcarGastoFijo = true;
   state.nombreGastoFijoTemp = tx ? tx.descripcion : "";
   render();
 }
 function cancelarMarcarGastoFijo() { state.showMarcarGastoFijo = false; render(); }
 function confirmarGastoFijo() {
-  const tx = state.cloudTransactions.find((t) => t.id === state.showTxDetalle);
+  const tx = state.localTxs.find((t) => t.id === state.showTxDetalle);
   if (!tx) return;
   const nombre = (state.nombreGastoFijoTemp || "").trim();
   if (!nombre) return;
@@ -422,13 +423,13 @@ function removeGastoFijoReconocido(id) {
   scheduleSave(); render();
 }
 function gastoFijoUltimaTx(gf) {
-  const coincidencias = state.cloudTransactions.filter((tx) => merchantKey(tx.descripcion) === gf.merchantKey);
+  const coincidencias = state.localTxs.filter((tx) => merchantKey(tx.descripcion) === gf.merchantKey);
   coincidencias.sort((a, b) => new Date(b.fecha) - new Date(a.fecha));
   return coincidencias[0] || null;
 }
 function gastoFijoPagadoEsteMes(gf) {
   const mk = monthKey();
-  return state.cloudTransactions.some((tx) => merchantKey(tx.descripcion) === gf.merchantKey && String(tx.fecha).slice(0, 7) === mk);
+  return state.localTxs.some((tx) => merchantKey(tx.descripcion) === gf.merchantKey && String(tx.fecha).slice(0, 7) === mk);
 }
 
 function abrirConfirmarAhorro() { state.showConfirmarAhorro = true; state.montoConfirmarAhorro = ""; render(); }
@@ -447,7 +448,7 @@ function confirmarAhorroMes() {
 
 /* Convierte una compra del banco en un pago a plazo (prestamo) */
 function marcarComoPlazo(txId) {
-  const tx = state.cloudTransactions.find((t) => t.id === txId);
+  const tx = state.localTxs.find((t) => t.id === txId);
   if (!tx) return;
   pushUndo();
   const monto = Math.abs(toNum(tx.monto));

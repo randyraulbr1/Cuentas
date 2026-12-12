@@ -61,6 +61,13 @@ async function enterProfile(id) {
   state.turnos = d.turnos || [];
   state.turnoActivo = d.turnoActivo || null;
   state.pagosTrabajo = d.pagosTrabajo || [];
+  state.localAccounts = Array.isArray(d.cuentasLocales) ? d.cuentasLocales : [];
+  state.localTxs = Array.isArray(d.movimientos) ? d.movimientos : [];
+  state.accountForm = null; state.txForm = null; state.confirmDeleteAccountId = null; state.confirmDeleteTxId = null;
+  state.expandedCloudCardIds = {}; state.showTxDetalle = null;
+  try { await migrarDatosLocales(); } catch (e) { console.error("migracion local", e); }
+  refrescarFechasTarjetas();
+  if (typeof syncFixedPaymentsFromBank === "function") syncFixedPaymentsFromBank();
   state.resultado = null; state.confirmReset = false;
   state.expandedCardIds = {}; state.confirmDeleteSubId = null; state.confirmDeleteCardId = null; state.confirmDeleteHistoryKey = null; state.payingTarget = null; state.payingSubId = null; state.payFormMonto = ""; state.confirmDeleteLoanId = null;
   state.autoPagoNotif = null;
@@ -325,11 +332,13 @@ function buildExportData() {
     ingreso_mensual_fijo: state.payFrequency === "mensual" ? toNum(state.ingreso) : null,
     pagos_recibidos_este_mes: ingresosEsteMes().map((x) => toNum(x.monto)),
     pagos_fijos: state.subs.map((s) => ({ nombre: s.nombre, monto: toNum(s.monto), categoria: s.categoria, pagado_este_mes: s.pagadoMes === monthKey() })),
-    tarjetas_de_credito: state.cards.map((c) => ({ nombre: c.nombre, saldo: toNum(c.saldo), limite: toNum(c.limite) || null, tasa_apr: toNum(c.apr) || null, pago_minimo: toNum(c.minimo) })),
+    cuentas: state.localAccounts.filter((a) => a.type !== "credit").map((a) => ({ nombre: a.name, tipo: cuentaTipo(a), saldo: saldoCuenta(a) })),
+    tarjetas_de_credito: state.localAccounts.filter((a) => a.type === "credit").map((a) => ({ nombre: a.name, saldo: toNum(a.balance_current), limite: toNum(a.balance_limit) || null, tasa_apr: toNum(a.liab_apr) || null, pago_minimo: toNum(a.liab_pago_minimo) || null })),
+    movimientos_ultimos_90_dias: state.localTxs.filter((tx) => (Date.now() - new Date(normalizarFecha(tx.fecha) + "T00:00:00").getTime()) <= 90 * 86400000).map((tx) => ({ fecha: normalizarFecha(tx.fecha), descripcion: tx.merchant_name || tx.descripcion, monto: toNum(tx.monto), categoria: tx.categoria })),
     prestamos_a_plazos: state.loans.map((l) => ({ nombre: l.nombre, saldo_total: toNum(l.saldoTotal), monto_original: toNum(l.montoOriginal) || null, pago_por_cuota: toNum(l.montoPago), frecuencia: l.frecuencia, tasa_interes: toNum(l.tasa) || null, pago_automatico: !!l.automatico })),
     ahorro_actual: toNum(state.ahorroActual),
     meta_de_ahorro: toNum(state.metaAhorro) || null,
-    dinero_en_debito: toNum(state.debito),
+    dinero_en_debito: saldoDebitoBanco(),
     porcentaje_ahorro_configurado: state.savingsRate,
     objetivo_financiero: state.objetivo,
     historial_mensual: state.history,
@@ -366,6 +375,8 @@ function goTab(id) {
   state.activeTab = id;
   state.showExport = false;
   state.showTxDetalle = null;
+  state.accountForm = null;
+  state.txForm = null;
   state.showConsentimiento = false;
   state.subPresetPicker = false;
   state.showConfirmarAhorro = false;
@@ -411,6 +422,8 @@ window.addEventListener("popstate", (e) => {
   if (!s) return; // se acabaron nuestros estados; deja que el navegador haga lo normal (salir/atras real)
   state.showExport = s.ccOverlay === "export";
   state.showTxDetalle = s.ccOverlay === "txDetalle" ? state.showTxDetalle : null;
+  if (s.ccOverlay !== "cuentaForm") { state.accountForm = null; state.confirmDeleteAccountId = null; }
+  if (s.ccOverlay !== "txForm" && s.ccOverlay !== "txDetalle") state.txForm = null;
   state.activeTab = s.ccTab || "inicio";
   render();
 });
@@ -419,8 +432,11 @@ function goInicio() { goTab("inicio"); }
 
 function verMesTendencia(mk) {
   const esMesActual = mk === monthKey();
+  goTab("cuentas");
+  state.cuentasHistorialAbierto = true;
+  state.historialVista = "compras";
   state.historialMesAbierto = esMesActual ? null : mk;
-  goTab("historial");
+  render();
 }
 
 async function actualizarApp() {
@@ -507,9 +523,9 @@ root.addEventListener("input", (e) => {
   if (scope === "coupleNameSelf") { state.coupleNameSelf = el.value; scheduleSave(); return; }
   if (scope === "coupleNamePartner") { state.coupleNamePartner = el.value; scheduleSave(); return; }
   if (scope === "cash") { state.cash = sanitizeNum(el.value); scheduleSave(); return; }
-  if (scope === "apiBaseUrl") { state.apiBaseUrl = el.value.trim(); saveSettings(); rerenderPreservingFocus(); return; }
-  if (scope === "authEmail") { state.authEmail = el.value; rerenderPreservingFocus(); return; }
-  if (scope === "authPassword") { state.authPassword = el.value; rerenderPreservingFocus(); return; }
+  if (scope === "accountForm" && state.accountForm) { state.accountForm[el.dataset.field] = el.value; state.accountForm.error = ""; return; }
+  if (scope === "restaurarTexto" && state.restaurarRespaldo) { state.restaurarRespaldo.texto = el.value; state.restaurarRespaldo.error = ""; return; }
+  if (scope === "txForm" && state.txForm) { state.txForm[el.dataset.field] = el.value; state.txForm.error = ""; return; }
   if (scope === "goal") {
     const g = state.goals.find((x) => x.id === el.dataset.id);
     if (!g) return;
@@ -829,7 +845,9 @@ root.addEventListener("click", (e) => {
   if (e.target.classList && e.target.classList.contains("options-overlay")) {
     if (state.showConsentimiento) { state.showConsentimiento = false; render(); return; }
     if (state.showExport) { state.showExport = false; state.exportCopied = false; render(); return; }
-    if (state.showTxDetalle) { state.showTxDetalle = null; render(); return; }
+    if (state.showTxDetalle) { cerrarDetalleTx(); return; }
+    if (state.txForm) { cerrarTxForm(); return; }
+    if (state.accountForm) { cerrarCuentaForm(); return; }
     return;
   }
   const btn = e.target.closest("[data-action]");
@@ -884,9 +902,6 @@ root.addEventListener("click", (e) => {
     toggleLoanBankPicker: () => { state.loanBankPicker = state.loanBankPicker === id ? null : id; state.bankExpenseSearch = ""; render(); },
     toggleCoupleMode: () => { state.coupleMode = !state.coupleMode; scheduleSave(); render(); },
     toggleEditCoupleNames: () => { state.editingCoupleNames = !state.editingCoupleNames; if (!state.editingCoupleNames) saveUserDataNow(); render(); },
-    setInstOwnerSelf: () => { const inst = state.cloudInstitutions.find((i) => i.id === id); if (inst) { inst.owner = "self"; } state.editingInstOwner = null; scheduleSave(); render(); },
-    setInstOwnerPartner: () => { const inst = state.cloudInstitutions.find((i) => i.id === id); if (inst) { inst.owner = "partner"; } state.editingInstOwner = null; scheduleSave(); render(); },
-    toggleEditInstOwner: () => { state.editingInstOwner = state.editingInstOwner === id ? null : id; render(); },
     setAccountOwnerSelf: () => { state.accountOwner[id] = "self"; scheduleSave(); render(); },
     setAccountOwnerPartner: () => { state.accountOwner[id] = "partner"; scheduleSave(); render(); },
     setSubOwnerSelf: () => { const sub = state.subs.find((s) => s.id === id); if (sub) { sub.owner = "self"; scheduleSave(); render(); } },
@@ -901,7 +916,7 @@ root.addEventListener("click", (e) => {
     },
     setLoanPagoFromTx: () => {
       const loan = state.loans.find((l) => l.id === id);
-      const tx = state.cloudTransactions.find((t) => t.id === btn.dataset.txId);
+      const tx = state.localTxs.find((t) => t.id === btn.dataset.txId);
       if (!loan || !tx) return;
       loan.montoPago = String(Math.abs(toNum(tx.monto)));
       loan.ultimoPago = String(tx.fecha).slice(0, 10);
@@ -909,10 +924,12 @@ root.addEventListener("click", (e) => {
       scheduleSave(); render();
     },
     startImportarBanco: startImportarBanco, confirmTxCategoria: () => confirmTxCategoria(id),
-    setAuthLogin: () => { state.authMode = "login"; state.authFormError = ""; render(); },
-    setAuthRegister: () => { state.authMode = "register"; state.authFormError = ""; render(); },
-    submitAuthForm: submitAuthForm, apiLogout: apiLogout, apiDeleteCloudAccount: apiDeleteCloudAccount,
-    iniciarConectarBanco: iniciarConectarBanco, actualizarDatosNube: actualizarDatosNube, resetConexionNube: resetConexionNube,
+    nuevaCuenta: () => nuevaCuenta(id), editarCuenta: () => editarCuenta(id), cerrarCuentaForm: cerrarCuentaForm, guardarCuenta: guardarCuenta,
+    setCuentaFormTipo: () => setCuentaFormTipo(id), askDeleteAccount: () => askDeleteAccount(id), cancelDeleteAccount: cancelDeleteAccount, removeAccount: () => removeAccount(id),
+    nuevoMovimiento: () => nuevoMovimiento(id), pagarTarjeta: () => pagarTarjeta(id), editarMovimiento: () => editarMovimiento(id), cerrarTxForm: cerrarTxForm, guardarMovimiento: guardarMovimiento,
+    copiarRespaldo: copiarRespaldo, abrirRestaurarRespaldo: abrirRestaurarRespaldo, cerrarRestaurarRespaldo: cerrarRestaurarRespaldo,
+    pedirConfirmarRestaurar: pedirConfirmarRestaurar, confirmarRestaurar: confirmarRestaurar,
+    setTxFormTipo: () => setTxFormTipo(id), askDeleteTx: () => askDeleteTx(id), cancelDeleteTx: cancelDeleteTx, removeTx: () => removeTx(id),
     toggleEditGoals: toggleEditGoals, addGoal: addGoal, askDeleteGoal: () => askDeleteGoal(id), cancelDeleteGoal: cancelDeleteGoal, removeGoal: () => removeGoal(id),
     toggleCuentasHistorial: () => { state.cuentasHistorialAbierto = !state.cuentasHistorialAbierto; render(); },
     togglePlazos: () => { state.plazosAbierto = !state.plazosAbierto; render(); },
@@ -937,8 +954,6 @@ root.addEventListener("click", (e) => {
     setFrecuenciaAuto: () => setFrecuenciaAuto(id, freq),
     setManualFrecuencia: () => setManualFrecuencia(id, freq),
     removeSuscripcionManual: () => removeSuscripcionManual(id),
-    askDisconnectBank: () => askDisconnectBank(id), cancelDisconnectBank: cancelDisconnectBank,
-    confirmDisconnectBank: () => confirmDisconnectBank(id),
     aceptarConsentimiento: aceptarConsentimiento, cancelarConsentimiento: cancelarConsentimiento,
     askDeleteBankTx: () => askDeleteBankTx(id), cancelDeleteBankTx: cancelDeleteBankTx, removeBankTx: () => removeBankTx(id),
     toggleEditJob: toggleEditJob,
@@ -951,7 +966,6 @@ root.addEventListener("click", (e) => {
     trabajoCalGuardarHoras: trabajoCalGuardarHoras,
     trabajoCalQuitarTurno: () => trabajoCalQuitarTurno(id),
     dismissBreakLock: () => { state.breakLockDismissed = true; render(); },
-    abrirBanco: abrirBanco,
     requestWorkNotifPermission: requestWorkNotifPermission,
     askEmpezarBreak: askEmpezarBreak,
     cancelEmpezarBreak: cancelEmpezarBreak,
@@ -1043,11 +1057,6 @@ root.addEventListener("click", (e) => {
   if (state.appLocked) render();
 
   await ensureMigrated();
-  const session = await loadAuthSession();
-  if (session && session.token) {
-    state.authToken = session.token;
-    state.authUser = session.user;
-  }
   let activeId = (function () { try { return localStorage.getItem(ACTIVE_KEY); } catch (e) { return null; } })();
   // El APK usa una sola cuenta. La crea silenciosamente la primera vez y la abre siempre.
   if (androidShell) {
@@ -1065,42 +1074,6 @@ root.addEventListener("click", (e) => {
   if (activeId && state.profiles.some((p) => p.id === activeId)) await enterProfile(activeId);
   else render();
   if (state.appLocked) render();
-  if (state.authToken && state.apiBaseUrl) {
-    const huboCache = await cargarCacheNube();
-    if (huboCache && typeof syncFixedPaymentsFromBank === "function") syncFixedPaymentsFromBank();
-    const necesitaCrearPerfilAuto = !state.activeProfileId && state.profiles.length === 0 && state.cloudInstitutions.length > 0;
-    if (huboCache) {
-      if (necesitaCrearPerfilAuto) {
-        state.newProfileName = state.cloudInstitutions[0].institution_name || t("bancoDesconocido");
-        createProfile();
-      } else {
-        render();
-      }
-    }
-    if (!huboCache || cacheNubeVencido() || state.cloudAccounts.length === 0) {
-      // Primero pide a Plaid cuentas/saldos y cualquier transaccion ya preparada.
-      // Esto tambien recupera conexiones nuevas cuyo historial inicial aun estaba procesandose.
-      apiSyncTransactions().then((syncRes) => {
-        if (!syncRes.ok) state.cloudErrorMsg = syncRes.error;
-        return refrescarDatosNube();
-      }).then(() => {
-        if (!state.activeProfileId && state.profiles.length === 0 && state.cloudInstitutions.length > 0) {
-          state.newProfileName = state.cloudInstitutions[0].institution_name || t("bancoDesconocido");
-          createProfile();
-        } else {
-          render();
-        }
-        if (state.cloudAccounts.length > 0 && state.cloudTransactions.length === 0) {
-          [15000, 60000].forEach((delay) => setTimeout(async () => {
-            if (state.cloudTransactions.length > 0 || !state.authToken) return;
-            const retry = await apiSyncTransactions();
-            if (retry.ok) await refrescarDatosNube();
-            render();
-          }, delay));
-        }
-      });
-    }
-  }
 })();
 
 /* Recupera controles si Android restaura la PWA desde memoria o interrumpe una huella. */
