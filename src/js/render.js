@@ -481,7 +481,80 @@ function renderOpcionesTab() {
   }
   h += '</div>';
 
+  h += renderSyncPanel();
+
   h += '<p class="options-footer-meta">' + 'v' + APP_VERSION.replace("v", "") + ' · ' + BUILD_DATE + '</p>';
+  return h;
+}
+
+/* ---------- Notas y alertas del asistente (Inicio) ---------- */
+function renderNotasPanel() {
+  const todas = notasVisibles();
+  const sinLeer = todas.filter((n) => !n.leida);
+  if (!todas.length) return "";
+  const lista = state.notasVerTodas ? todas : sinLeer;
+  const es = LANG === "es";
+  let h = '<div class="panel notas-panel"><div class="notas-head"><p class="opt-section-title">' + (es ? "Notas y alertas" : "Notes and alerts") + '</p>';
+  h += '<button class="link-btn" data-action="toggleNotasTodas">' + (state.notasVerTodas ? (es ? "Solo nuevas" : "New only") : (es ? "Ver todas (" + todas.length + ")" : "See all (" + todas.length + ")")) + '</button></div>';
+  if (!lista.length) h += '<p class="hint" style="margin:0;">' + (es ? "No hay notas nuevas." : "No new notes.") + '</p>';
+  lista.slice(0, state.notasVerTodas ? 50 : 5).forEach((n) => {
+    const tipo = n.tipo === "alerta" ? "alerta" : n.tipo === "consejo" ? "consejo" : "nota";
+    const etiqueta = tipo === "alerta" ? (es ? "Alerta" : "Alert") : tipo === "consejo" ? (es ? "Consejo" : "Tip") : (es ? "Nota" : "Note");
+    let fecha = "";
+    if (n.fecha) { const d = new Date(n.fecha); if (!isNaN(d)) fecha = d.toLocaleDateString(es ? "es-ES" : "en-US", { day: "numeric", month: "short" }); }
+    h += '<div class="nota-item ' + tipo + (n.leida ? " leida" : "") + '">';
+    h += '<div class="nota-meta"><span class="nota-tag">' + etiqueta + '</span>' + (fecha ? '<span>' + esc(fecha) + '</span>' : '') + '</div>';
+    if (n.titulo) h += '<b class="nota-titulo">' + esc(String(n.titulo)) + '</b>';
+    if (n.texto) h += '<p class="nota-texto">' + esc(String(n.texto)).replace(/\n/g, "<br>") + '</p>';
+    h += '<div class="nota-acciones">' + (n.leida ? '' : '<button class="pill-btn" data-action="marcarNotaLeida" data-id="' + esc(String(n.id)) + '">' + (es ? "Listo" : "Done") + '</button>') + '<button class="link-btn" data-action="ocultarNota" data-id="' + esc(String(n.id)) + '">' + (es ? "Quitar" : "Remove") + '</button></div>';
+    h += '</div>';
+  });
+  h += '</div>';
+  return h;
+}
+
+/* ---------- Sincronizar con GitHub (Opciones) ---------- */
+function renderSyncPanel() {
+  const es = LANG === "es";
+  const c = syncConfig();
+  const activa = syncActiva();
+  let h = '<div class="panel"><p class="opt-section-title">' + (es ? "Sincronizar con GitHub" : "Sync with GitHub") + '</p>';
+  if (state.syncPregunta) {
+    const f = state.syncPregunta.fecha ? new Date(state.syncPregunta.fecha).toLocaleString(es ? "es-ES" : "en-US", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "";
+    h += '<p class="opt-row-sub">' + (es ? "El repositorio ya tiene datos" + (f ? " del " + esc(f) : "") + ". ¿Cuáles quieres usar?" : "The repository already has data" + (f ? " from " + esc(f) : "") + ". Which do you want to keep?") + '</p>';
+    h += '<div class="opt-btn-stack" style="margin-top:8px;"><button class="pill-btn wide" data-action="syncUsarRemoto">' + (es ? "Los del repositorio (reemplaza los del teléfono)" : "The repository's (replaces this phone's)") + '</button><button class="pill-btn wide" data-action="syncSubirLocal">' + (es ? "Los de este teléfono (los sube al repositorio)" : "This phone's (uploads them)") + '</button></div>';
+    h += '</div>';
+    return h;
+  }
+  const f = state.syncForm;
+  if (f) {
+    h += '<p class="hint" style="margin:0 0 10px;">' + (es ? "Tus datos se guardan en un archivo de un repositorio privado tuyo, para que otro asistente los pueda leer y actualizar. El token se guarda solo en este teléfono." : "Your data is saved as a file in a private repository of yours so another assistant can read and update it. The token stays only on this phone.") + '</p>';
+    h += '<div class="form-stack">';
+    h += '<label class="opt-row-sub">' + (es ? "Usuario de GitHub" : "GitHub user") + '<input type="text" autocapitalize="off" autocomplete="off" spellcheck="false" data-scope="sync" data-field="owner" value="' + esc(f.owner) + '"></label>';
+    h += '<label class="opt-row-sub">' + (es ? "Repositorio privado" : "Private repository") + '<input type="text" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="305-save-datos" data-scope="sync" data-field="repo" value="' + esc(f.repo) + '"></label>';
+    h += '<label class="opt-row-sub">' + (es ? "Archivo" : "File") + '<input type="text" autocapitalize="off" autocomplete="off" spellcheck="false" data-scope="sync" data-field="path" value="' + esc(f.path) + '"></label>';
+    h += '<label class="opt-row-sub">Token<input type="password" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="' + (c && c.token ? (es ? "Ya guardado (déjalo vacío para no cambiarlo)" : "Saved (leave empty to keep it)") : "github_pat_…") + '" data-scope="sync" data-field="token" value="' + esc(f.token) + '"></label>';
+    h += '</div>';
+    if (f.error) h += '<p class="form-error">' + esc(f.error) + '</p>';
+    h += '<div style="display:flex;gap:8px;margin-top:10px;"><button class="pill-btn confirm" style="flex:1;" data-action="guardarSyncForm">' + (es ? "Guardar y sincronizar" : "Save and sync") + '</button><button class="pill-btn" style="flex:1;" data-action="cerrarSyncForm">' + t("cancel") + '</button></div>';
+    h += '</div>';
+    return h;
+  }
+  if (!activa) {
+    h += '<p class="hint" style="margin:0 0 10px;">' + (es ? "Opcional. Guarda tus datos en un repositorio privado de GitHub para que otro asistente los revise y te deje notas." : "Optional. Save your data to a private GitHub repository so another assistant can review it and leave you notes.") + '</p>';
+    h += '<button class="pill-btn wide" data-action="abrirSyncForm">' + (es ? "Conectar repositorio" : "Connect repository") + '</button></div>';
+    return h;
+  }
+  const e = state.syncEstado || {};
+  let estado;
+  if (e.ocupado) estado = es ? "Sincronizando…" : "Syncing…";
+  else if (e.error) estado = e.error;
+  else if (c.ultimaSync) estado = (es ? "Última sincronización: " : "Last sync: ") + new Date(c.ultimaSync).toLocaleString(es ? "es-ES" : "en-US", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+  else estado = es ? "Todavía no se ha sincronizado." : "Not synced yet.";
+  h += '<p class="opt-row-sub">' + esc(c.owner + "/" + c.repo + " · " + (c.path || "datos.json")) + '</p>';
+  h += '<p class="' + (e.error ? "form-error" : "hint") + '" style="margin:4px 0 10px;">' + esc(estado) + '</p>';
+  h += '<div class="opt-btn-stack"><button class="pill-btn wide" data-action="sincronizarAhora"' + (e.ocupado ? " disabled" : "") + '>' + (es ? "Sincronizar ahora" : "Sync now") + '</button><button class="pill-btn wide" data-action="abrirSyncForm">' + (es ? "Cambiar repositorio o token" : "Change repository or token") + '</button><button class="pill-btn wide" data-action="desconectarSync">' + (es ? "Desconectar" : "Disconnect") + '</button></div>';
+  h += '</div>';
   return h;
 }
 
@@ -720,6 +793,7 @@ function renderApp() {
     html += '<div class="hero-sub"><span>' + t("disponibleHoyLbl") + '</span><b>' + sym() + fmt0(debitoBanco) + '</b></div>';
     html += '<div class="hero-actions"><button class="hero-action" data-action="nuevoMovimiento" data-id="gasto">' + icon("plus") + '<span>' + (LANG === "es" ? "Gasto" : "Expense") + '</span></button><button class="hero-action" data-action="nuevoMovimiento" data-id="ingreso">' + icon("plus") + '<span>' + (LANG === "es" ? "Ingreso" : "Income") + '</span></button></div>';
     html += '</div>';
+    html += renderNotasPanel();
     html += renderCuentasPanel();
     if (necesitaRespaldo() || (state.respaldoMsg && state.activeTab === "inicio")) {
       html += '<div class="panel backup-nudge"><div class="backup-nudge-text"><b>' + (LANG === "es" ? "Guarda un respaldo" : "Save a backup") + '</b><small>' + esc(state.respaldoMsg || (LANG === "es" ? "Tus datos solo están en este teléfono. Cópialo y pégalo en una nota o en tu correo." : "Your data lives only on this phone. Copy it and paste it into a note or email.")) + '</small></div>' + (state.respaldoMsg ? "" : '<button class="pill-btn confirm" data-action="copiarRespaldo">' + (LANG === "es" ? "Copiar" : "Copy") + '</button>') + '</div>';

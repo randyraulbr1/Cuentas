@@ -63,6 +63,7 @@ async function enterProfile(id) {
   state.pagosTrabajo = d.pagosTrabajo || [];
   state.localAccounts = Array.isArray(d.cuentasLocales) ? d.cuentasLocales : [];
   state.localTxs = Array.isArray(d.movimientos) ? d.movimientos : [];
+  state.notas = Array.isArray(d.notas) ? d.notas : [];
   state.accountForm = null; state.txForm = null; state.confirmDeleteAccountId = null; state.confirmDeleteTxId = null;
   state.expandedCloudCardIds = {}; state.showTxDetalle = null;
   try { await migrarDatosLocales(); } catch (e) { console.error("migracion local", e); }
@@ -80,6 +81,7 @@ async function enterProfile(id) {
   state.screen = "app";
   render();
   saveUserDataNow();
+  if (typeof syncActiva === "function" && syncActiva() && !syncEnCurso) setTimeout(() => sincronizar(), 600);
 }
 
 function createProfile() {
@@ -526,6 +528,7 @@ root.addEventListener("input", (e) => {
   if (scope === "coupleNamePartner") { state.coupleNamePartner = el.value; scheduleSave(); return; }
   if (scope === "cash") { state.cash = sanitizeNum(el.value); scheduleSave(); return; }
   if (scope === "accountForm" && state.accountForm) { state.accountForm[el.dataset.field] = el.value; state.accountForm.error = ""; return; }
+  if (scope === "sync" && state.syncForm) { state.syncForm[el.dataset.field] = el.value; state.syncForm.error = ""; return; }
   if (scope === "restaurarTexto" && state.restaurarRespaldo) { state.restaurarRespaldo.texto = el.value; state.restaurarRespaldo.error = ""; return; }
   if (scope === "txForm" && state.txForm) { state.txForm[el.dataset.field] = el.value; state.txForm.error = ""; return; }
   if (scope === "goal") {
@@ -929,6 +932,9 @@ root.addEventListener("click", (e) => {
     nuevaCuenta: () => nuevaCuenta(id), editarCuenta: () => editarCuenta(id), cerrarCuentaForm: cerrarCuentaForm, guardarCuenta: guardarCuenta,
     setCuentaFormTipo: () => setCuentaFormTipo(id), askDeleteAccount: () => askDeleteAccount(id), cancelDeleteAccount: cancelDeleteAccount, removeAccount: () => removeAccount(id),
     nuevoMovimiento: () => nuevoMovimiento(id), pagarTarjeta: () => pagarTarjeta(id), editarMovimiento: () => editarMovimiento(id), cerrarTxForm: cerrarTxForm, guardarMovimiento: guardarMovimiento,
+    abrirSyncForm: abrirSyncForm, cerrarSyncForm: cerrarSyncForm, guardarSyncForm: guardarSyncForm, desconectarSync: desconectarSync,
+    sincronizarAhora: () => sincronizar(), syncUsarRemoto: syncUsarRemoto, syncSubirLocal: syncSubirLocal,
+    marcarNotaLeida: () => marcarNotaLeida(id), ocultarNota: () => ocultarNota(id), toggleNotasTodas: toggleNotasTodas,
     copiarRespaldo: copiarRespaldo, abrirRestaurarRespaldo: abrirRestaurarRespaldo, cerrarRestaurarRespaldo: cerrarRestaurarRespaldo,
     pedirConfirmarRestaurar: pedirConfirmarRestaurar, confirmarRestaurar: confirmarRestaurar,
     setTxFormTipo: () => setTxFormTipo(id), askDeleteTx: () => askDeleteTx(id), cancelDeleteTx: cancelDeleteTx, removeTx: () => removeTx(id),

@@ -74,7 +74,7 @@ function buildUserPayload() {
     gastosFijosReconocidos: state.gastosFijosReconocidos,
     consentimientoAceptado: state.consentimientoAceptado, consentimientoFecha: state.consentimientoFecha,
     payFrequency: state.payFrequency, ultimoPago: state.ultimoPago, proximoPagoAjuste: state.proximoPagoAjuste,
-    cuentasLocales: state.localAccounts, movimientos: state.localTxs,
+    cuentasLocales: state.localAccounts, movimientos: state.localTxs, notas: state.notas,
     ingresosLog: state.ingresosLog, loans: state.loans, job: state.job, turnos: state.turnos, turnoActivo: state.turnoActivo, pagosTrabajo: state.pagosTrabajo,
   };
 }
@@ -85,6 +85,7 @@ async function saveUserDataNow() {
   try {
     await idbSet(dataKeyV3(state.activeProfileId), payload);
     state.storageError = false;
+    if (typeof marcarCambioParaSync === "function") marcarCambioParaSync();
   } catch (e) {
     try {
       localStorage.setItem(dataKeyV3(state.activeProfileId), JSON.stringify(payload));

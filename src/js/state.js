@@ -8,7 +8,7 @@ const fmt2 = (n) => (isFinite(Number(n)) ? Number(n) : 0).toLocaleString(LANG ==
 
 const fmt10 = (n) => (Math.round((isFinite(n) ? n : 0) / 10) * 10).toLocaleString(LANG === "es" ? "es-ES" : "en-US", { maximumFractionDigits: 0 });
 
-const APP_VERSION = "v187";
+const APP_VERSION = "v188";
 const BUILD_DATE = "12/12 UTC";
 
 let uidCounter = 1;
@@ -143,6 +143,7 @@ const state = {
   trabajoCalSelectedDate: null, trabajoCalHorasInput: "",
   breakLockDismissed: false,
   job: { nombre: "", tipoLaboral: "w2", pagoHora: "18", pagoDia: "", frecuenciaPago: "semanal", diaPago: "", horasExtraDespues: "40", multiplicadorExtra: "1.5", impuestoPct: "18", descansoPagado: false, limiteAlmuerzo: "30", horarioDias: [false, false, false, false, false, false, false], horarioInicio: "09:00", horarioFin: "17:00", horarioRecordar: false, horarioUltimoRecordatorio: "", horarioUltimoRecordatorioSalida: "" },
+  notas: [], notasVerTodas: false, syncForm: null, syncEstado: null, syncPregunta: null,
   turnos: [], turnoActivo: null, pagosTrabajo: [], workNotifBanner: null,
   editingJob: false, confirmTerminarTrabajo: false, confirmEmpezarBreak: false, confirmDeleteTurnoId: null, expandedTurnoIds: {},
   showAgregarTurno: false, agregarTurnoForm: { fecha: "", horas: "" },
