@@ -1,15 +1,25 @@
 {
   "name": "305 Save",
   "short_name": "305 Save",
-  "description": "Controla tu ingreso mensual, pagos fijos, tarjetas y ahorro.",
+  "description": "Controla tu ingreso, pagos fijos, tarjetas y ahorro. Tus datos se guardan solo en tu teléfono.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#F2F2F7",
-  "theme_color": "#3D5AFE",
+  "background_color": "#F5F5F5",
+  "theme_color": "#0A0A0A",
   "orientation": "portrait",
   "icons": [
-    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
-    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
   ]
 }

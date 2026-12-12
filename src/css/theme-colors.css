@@ -247,6 +247,7 @@ html[data-theme="dark"] {
   --input-border: #373147;
   --pill-bg: #211D2D;
   --shadow: 0 8px 24px rgba(0,0,0,.24);
+  --surface: #181522; --surface-2: #1B1826;
   color-scheme: dark;
 }
 html[data-theme="dark"] body,

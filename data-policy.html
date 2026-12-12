@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Retención y eliminación de datos — 305 Save</title>
-<meta name="theme-color" content="#3D5AFE" />
+<meta name="theme-color" content="#0A0A0A" />
 <link rel="icon" href="icon-192.png" />
 <link rel="stylesheet" href="src/css/base.css" />
 <link rel="stylesheet" href="src/css/components.css" />
@@ -16,49 +16,35 @@
   .doc p, .doc li { font-size: 14.5px; line-height: 1.6; color: var(--text); }
   .doc ul { padding-left: 20px; margin: 8px 0; }
   .doc .box { background: var(--card-bg); border-radius: 14px; padding: 16px 18px; box-shadow: var(--shadow); margin: 14px 0; }
-  .doc a { color: #3D5AFE; }
-  .back-link { display: inline-block; margin-bottom: 18px; font-size: 13.5px; color: #3D5AFE; text-decoration: none; }
+  .doc a { color: var(--text); text-decoration: underline; }
+  .back-link { display: inline-block; margin-bottom: 18px; font-size: 13.5px; color: var(--text-muted); text-decoration: none; }
 </style>
 </head>
 <body>
 <div class="page"><div class="doc">
 <a class="back-link" href="index.html">&larr; Volver a la app</a>
 <h1>Retención y eliminación de datos</h1>
-<p class="updated">Última actualización: 28 de agosto de 2026</p>
+<p class="updated">Última actualización: 12 de diciembre de 2026</p>
 
 <div class="box">
-<p><strong>Resumen:</strong> 305 Save conserva los datos mientras sean necesarios para mantener tu cuenta y las funciones que utilizas. Puedes desconectar un banco, borrar datos locales o eliminar completamente tu cuenta desde la aplicación.</p>
+<p>305 Save no tiene servidor ni conexión bancaria. Toda la información vive en tu teléfono o navegador, y solo tú puedes verla o borrarla.</p>
 </div>
 
-<h2>Datos almacenados localmente</h2>
-<p>Los perfiles, preferencias y determinada información de la aplicación pueden guardarse en localStorage o IndexedDB de tu navegador. Permanecen allí hasta que los elimines desde la app, borres los datos del sitio o desinstales la aplicación.</p>
+<h2>Cuánto tiempo se guarda</h2>
+<p>Los datos se quedan en tu dispositivo hasta que los borres. No hay copia en ningún servidor, así que si se pierden no se pueden recuperar salvo con un respaldo que hayas copiado desde Opciones.</p>
 
-<h2>Datos almacenados en el servidor</h2>
-<p>El servidor puede conservar la cuenta de usuario, el registro de consentimiento, las conexiones de Plaid, cuentas financieras, saldos, transacciones, reglas de categoría y registros técnicos de sincronización. Actualmente se conservan mientras la cuenta del usuario siga activa o hasta que el usuario solicite su eliminación mediante las funciones disponibles.</p>
-
-<h2>Desconectar una institución financiera</h2>
+<h2>Cómo borrar información</h2>
 <ul>
-  <li>La desconexión detiene las sincronizaciones futuras de esa institución.</li>
-  <li>305 Save solicita a Plaid la eliminación del elemento conectado.</li>
-  <li>El token de acceso almacenado se invalida y sus campos cifrados se vacían en el servidor.</li>
-  <li>Cuando se elige no conservar las transacciones, se eliminan del servidor las cuentas y transacciones asociadas a esa conexión.</li>
+  <li><strong>Un movimiento, cuenta o pago:</strong> ábrelo y toca Borrar.</li>
+  <li><strong>Un perfil:</strong> elimínalo desde el selector de perfiles.</li>
+  <li><strong>Todo:</strong> borra los datos del sitio en la configuración del navegador, o los datos de la app en Android, o desinstala la app.</li>
 </ul>
 
-<h2>Eliminar tu cuenta</h2>
-<p>Desde Opciones → Eliminar mi cuenta puedes eliminar la cuenta de 305 Save. La eliminación borra el registro del usuario y, mediante las relaciones de eliminación de la base de datos, sus conexiones bancarias, cuentas, transacciones y reglas de categoría asociadas. Esta acción no se puede deshacer.</p>
+<h2>Versiones anteriores con conexión bancaria</h2>
+<p>Hasta la versión v180, 305 Save podía conectarse a bancos mediante Plaid y un servidor propio. Desde la v181 la app ya no usa esa conexión. Si conectaste un banco antes y quieres que se borren esos datos del servidor anterior, escríbenos.</p>
 
-<h2>Eliminar información local</h2>
-<ul>
-  <li><strong>Datos individuales:</strong> elimínalos desde la pantalla correspondiente cuando la función esté disponible.</li>
-  <li><strong>Perfil local:</strong> utiliza Restablecer todo o elimina el perfil desde el selector de perfiles.</li>
-  <li><strong>Todos los datos locales:</strong> borra los datos del sitio desde la configuración del navegador o desinstala la PWA.</li>
-</ul>
-
-<h2>Plazos y revisión</h2>
-<p>305 Save todavía no dispone de un calendario formal con plazos diferentes para cada categoría de información ni de un proceso periódico documentado de revisión de retención. Hasta que se implemente, los datos vinculados a una cuenta activa permanecen almacenados hasta que el usuario los elimine, desconecte la institución correspondiente o elimine su cuenta.</p>
-
-<h2>Solicitudes y contacto</h2>
-<p>Para preguntas o solicitudes relacionadas con la eliminación de datos, escribe a <a href="mailto:randyraulbr1@gmail.com">randyraulbr1@gmail.com</a>. Para proteger la cuenta, podemos solicitar información razonable para verificar la identidad del solicitante antes de atender una solicitud.</p>
+<h2>Contacto</h2>
+<p>Para preguntas sobre tus datos, escribe a <a href="mailto:randyraulbr1@gmail.com">randyraulbr1@gmail.com</a>.</p>
 
 <p><a href="privacy.html">&larr; Ver política de privacidad</a></p>
 </div></div>

@@ -1,6 +1,6 @@
-# Cuentas Claras
+# 305 Save
 
-App web (PWA) para controlar ingreso, trabajo, pagos fijos, tarjetas, préstamos y ahorro. Sin backend: corre entera en el navegador y se publica como sitio estático en GitHub Pages.
+App web (PWA) para controlar ingreso, trabajo, cuentas, movimientos, pagos fijos, tarjetas, préstamos y ahorro. Sin backend y sin conexión bancaria: todo se escribe a mano (o se importa por CSV) y se guarda solo en el dispositivo. Se publica como sitio estático en GitHub Pages; `mobile/` empaqueta la misma página como app de Android.
 
 ## Cómo se ejecuta
 
@@ -29,6 +29,8 @@ src/js/
   calculations.js         fórmulas: disponible, ingreso, fechas de pago
   work.js                 turnos de trabajo, cronómetro, cálculo de pago
   payments.js             tarjetas, préstamos, pagos fijos, pagos automáticos
+  bank.js                  importar movimientos desde CSV
+  local-data.js            cuentas y movimientos locales, migración desde la versión con banco, respaldo por texto
   history.js               guardar/borrar historial mensual
   recommendations.js       sugerencias y banner de "qué hacer"
   render.js                toda la interfaz (HTML generado desde el estado)
@@ -41,9 +43,11 @@ Los datos financieros (tarjetas, préstamos, pagos, historial, trabajo) viven en
 
 La primera vez que abres un perfil después de esta versión, si IndexedDB está vacío, la app recupera automáticamente tus datos del respaldo anterior en `localStorage` (formato v2/v3) y los copia a IndexedDB — **sin borrar nunca ese respaldo original**.
 
-## Backend (Fase 2, no activa)
+## Sin banco desde v181
 
-Este proyecto no tiene servidor. `.env.example` y los scripts `dev`/`start` de `package.json` son solo un plan documentado para una futura integración bancaria (Plaid u otra), que **requeriría un hosting con servidor real** (Render, Railway, Vercel, etc.) además de GitHub Pages, y credenciales reales que el usuario debe generar — nada de eso está implementado ni activo todavía.
+Hasta v180 la app podía conectarse a bancos con Plaid a través del servidor en `server/` (desplegado en Render). Desde v181 la app no hace ninguna llamada de red: las cuentas, saldos y movimientos son locales. Al abrir la app por primera vez después de la actualización, `migrarDatosLocales()` copia a cuentas locales lo que quedó guardado del banco, las tarjetas y el débito escritos a mano. La carpeta `server/` se dejó sin tocar.
+
+Respaldo: Opciones → Datos → Copiar respaldo (texto JSON) y Restaurar respaldo (pegar el texto).
 
 ## Limitaciones conocidas
 

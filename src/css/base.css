@@ -11,6 +11,7 @@ html, body { margin:0; padding:0; }
   --accent-contrast: #FFFFFF;
   --radius: 4px; --radius-sm: 3px;
   --shadow-lift: 0 4px 10px rgba(0,0,0,0.1), 0 16px 32px rgba(0,0,0,0.14);
+  --surface: var(--card-bg-2); --surface-2: var(--input-bg);
 }
 [data-theme="dark"] {
   --bg: #050505; --card-bg: #121212; --card-bg-2: #171717; --text: #F2F2F2; --text-muted: #8A8A8A;
