@@ -362,7 +362,16 @@ async function migrarDatosLocales() {
 /* ---------- Respaldo: copiar y pegar como texto (funciona igual en la app y en el navegador) ---------- */
 function textoRespaldo() {
   const profile = state.profiles.find((p) => p.id === state.activeProfileId);
-  return JSON.stringify({ app: "305 Save", tipo: "respaldo", version: APP_VERSION, fecha: new Date().toISOString(), perfil: profile ? profile.nombre : "", datos: buildUserPayload() });
+  return JSON.stringify({ app: "305 Save", tipo: "respaldo", formato: 1, version: APP_VERSION, fecha: new Date().toISOString(), perfil: profile ? profile.nombre : "", datos: buildUserPayload() });
+}
+const ULTIMO_RESPALDO_KEY = "cuentas-claras:ultimo-respaldo";
+/* Recordatorio en Inicio: hay datos y no se copia un respaldo hace 30 dias o nunca. */
+function necesitaRespaldo() {
+  if (!state.localAccounts.length && !state.localTxs.length) return false;
+  let ultimo = null;
+  try { ultimo = localStorage.getItem(ULTIMO_RESPALDO_KEY); } catch (e) {}
+  if (!ultimo) return true;
+  return (Date.now() - new Date(ultimo).getTime()) > 30 * 24 * 3600 * 1000;
 }
 async function copiarRespaldo() {
   const texto = textoRespaldo();
@@ -375,6 +384,7 @@ async function copiarRespaldo() {
       document.body.appendChild(ta); ta.select(); ok = document.execCommand("copy"); document.body.removeChild(ta);
     } catch (e) {}
   }
+  if (ok) { try { localStorage.setItem(ULTIMO_RESPALDO_KEY, new Date().toISOString()); } catch (e) {} }
   state.respaldoMsg = ok
     ? (LANG === "es" ? "Respaldo copiado. Pégalo en una nota o mándatelo por correo para guardarlo." : "Backup copied. Paste it into a note or email it to yourself.")
     : (LANG === "es" ? "No se pudo copiar. Intenta otra vez." : "Could not copy. Try again.");

@@ -377,6 +377,7 @@ function goTab(id) {
   state.showTxDetalle = null;
   state.accountForm = null;
   state.txForm = null;
+  state.respaldoMsg = "";
   state.showConsentimiento = false;
   state.subPresetPicker = false;
   state.showConfirmarAhorro = false;

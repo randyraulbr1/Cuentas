@@ -8,7 +8,7 @@ const fmt2 = (n) => (isFinite(Number(n)) ? Number(n) : 0).toLocaleString(LANG ==
 
 const fmt10 = (n) => (Math.round((isFinite(n) ? n : 0) / 10) * 10).toLocaleString(LANG === "es" ? "es-ES" : "en-US", { maximumFractionDigits: 0 });
 
-const APP_VERSION = "v183";
+const APP_VERSION = "v184";
 const BUILD_DATE = "12/12 UTC";
 
 let uidCounter = 1;
@@ -62,6 +62,12 @@ function isAndroidShell() {
   try {
     return new URLSearchParams(location.search).get("app") === "android" || /305SaveAndroid\//.test(navigator.userAgent);
   } catch (e) { return false; }
+}
+/* La app de Android puede abrir archivos desde la version 0.3 (v184). En el navegador siempre se puede. */
+function puedeElegirArchivo() {
+  if (!isAndroidShell()) return true;
+  const m = String(navigator.userAgent || "").match(/305SaveAndroid\/(\d+)\.(\d+)/);
+  return !!m && (Number(m[1]) > 0 || Number(m[2]) >= 3);
 }
 
 const monthLabel = (key) => { const p = key.split("-").map(Number); const arr = LANG === "es" ? MESES_ES : MESES_EN; return arr[p[1] - 1] + " " + p[0]; };

@@ -14,6 +14,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -60,6 +61,8 @@ public class MainActivity extends FragmentActivity {
     private boolean unlocked = false;
     private boolean biometricPromptShowing = false;
     private boolean showPinDigits = false;
+    private static final int FILE_CHOOSER_REQUEST = 4305;
+    private ValueCallback<Uri[]> fileCallback;
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -406,13 +409,30 @@ public class MainActivity extends FragmentActivity {
         settings.setJavaScriptCanOpenWindowsAutomatically(true);
         settings.setMediaPlaybackRequiresUserGesture(true);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        settings.setUserAgentString(settings.getUserAgentString() + " 305SaveAndroid/0.2");
+        settings.setUserAgentString(settings.getUserAgentString() + " 305SaveAndroid/0.3");
         webView.addJavascriptInterface(new AndroidBridge(), "AndroidBridge");
 
         CookieManager cookies = CookieManager.getInstance();
         cookies.setAcceptCookie(true);
         cookies.setAcceptThirdPartyCookies(webView, true);
         webView.setWebChromeClient(new WebChromeClient() {
+            // Permite <input type="file"> (importar CSV o un archivo de respaldo).
+            @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
+                    FileChooserParams params) {
+                if (fileCallback != null) fileCallback.onReceiveValue(null);
+                fileCallback = callback;
+                Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType("*/*");
+                try {
+                    startActivityForResult(Intent.createChooser(intent, "Elegir archivo"), FILE_CHOOSER_REQUEST);
+                } catch (Exception e) {
+                    fileCallback = null;
+                    callback.onReceiveValue(null);
+                    return false;
+                }
+                return true;
+            }
             @Override public boolean onCreateWindow(WebView view, boolean isDialog,
                     boolean isUserGesture, android.os.Message resultMsg) {
                 WebView popup = new WebView(MainActivity.this);
@@ -558,6 +578,15 @@ public class MainActivity extends FragmentActivity {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != FILE_CHOOSER_REQUEST || fileCallback == null) return;
+        Uri[] result = null;
+        if (resultCode == RESULT_OK && data != null && data.getData() != null) result = new Uri[] { data.getData() };
+        fileCallback.onReceiveValue(result);
+        fileCallback = null;
+    }
+
     @Override public void onBackPressed() {
         if (unlocked && webView != null && webView.canGoBack()) webView.goBack();
         else if (unlocked) super.onBackPressed();
@@ -608,7 +637,7 @@ public class MainActivity extends FragmentActivity {
         TextView title = label("Cambiar PIN", 19, TEXT, true);
         card.addView(title, linear(-1, -2, 0, 0, 0, dp(10)));
 
-        TextView msg = label("Por seguridad, cambiar el PIN borra todos los datos guardados en este tel\u00e9fono (bancos, pagos, turnos, tarjetas). Vas a tener que conectar tu banco de nuevo. Esto evita que alguien que no sepa tu PIN pueda \"cambiarlo\" para ver tus datos.", 14, MUTED, false);
+        TextView msg = label("Por seguridad, cambiar el PIN borra todos los datos guardados en este tel\u00e9fono (cuentas, movimientos, pagos, turnos, tarjetas). Antes de seguir, copia un respaldo en Opciones \u2192 Datos para poder restaurarlo despu\u00e9s.", 14, MUTED, false);
         msg.setLineSpacing(dp(3), 1f);
         card.addView(msg, linear(-1, -2, 0, 0, 0, dp(20)));
 

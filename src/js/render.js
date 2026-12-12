@@ -34,7 +34,7 @@ function renderCuentasPanel() {
       });
     });
   }
-  html += '<div class="acc-add-row" style="margin-top:12px;"><button class="pill-btn confirm" data-action="nuevoMovimiento" data-id="gasto">' + icon("plus") + ' ' + (LANG === "es" ? "Gasto" : "Expense") + '</button><button class="pill-btn" data-action="nuevoMovimiento" data-id="ingreso">' + icon("plus") + ' ' + (LANG === "es" ? "Ingreso" : "Income") + '</button>' + (isAndroidShell() ? "" : '<button class="pill-btn" data-action="startImportarBanco">' + icon("receipt") + ' ' + (LANG === "es" ? "Importar CSV" : "Import CSV") + '</button>') + '</div>';
+  html += '<div class="acc-add-row" style="margin-top:12px;"><button class="pill-btn confirm" data-action="nuevoMovimiento" data-id="gasto">' + icon("plus") + ' ' + (LANG === "es" ? "Gasto" : "Expense") + '</button><button class="pill-btn" data-action="nuevoMovimiento" data-id="ingreso">' + icon("plus") + ' ' + (LANG === "es" ? "Ingreso" : "Income") + '</button>' + (!puedeElegirArchivo() ? "" : '<button class="pill-btn" data-action="startImportarBanco">' + icon("receipt") + ' ' + (LANG === "es" ? "Importar CSV" : "Import CSV") + '</button>') + '</div>';
   if (state.bankImportMsg) html += '<p class="opt-row-sub" style="margin-top:8px;">' + esc(state.bankImportMsg) + '</p>';
   html += '</div>';
   return html;
@@ -719,6 +719,9 @@ function renderApp() {
     html += '<div class="hero-actions"><button class="hero-action" data-action="nuevoMovimiento" data-id="gasto">' + icon("plus") + '<span>' + (LANG === "es" ? "Gasto" : "Expense") + '</span></button><button class="hero-action" data-action="nuevoMovimiento" data-id="ingreso">' + icon("plus") + '<span>' + (LANG === "es" ? "Ingreso" : "Income") + '</span></button></div>';
     html += '</div>';
     html += renderCuentasPanel();
+    if (necesitaRespaldo() || (state.respaldoMsg && state.activeTab === "inicio")) {
+      html += '<div class="panel backup-nudge"><div class="backup-nudge-text"><b>' + (LANG === "es" ? "Guarda un respaldo" : "Save a backup") + '</b><small>' + esc(state.respaldoMsg || (LANG === "es" ? "Tus datos solo están en este teléfono. Cópialo y pégalo en una nota o en tu correo." : "Your data lives only on this phone. Copy it and paste it into a note or email.")) + '</small></div>' + (state.respaldoMsg ? "" : '<button class="pill-btn confirm" data-action="copiarRespaldo">' + (LANG === "es" ? "Copiar" : "Copy") + '</button>') + '</div>';
+    }
     const smartAdvice = computeSmartAdvice();
     if (smartAdvice.length) {
       html += '<div class="panel smart-advice-panel"><div class="panel-head-row"><h2>' + (LANG === "es" ? "Qué hacer ahora" : "What to do now") + '</h2></div>';
