@@ -528,15 +528,16 @@ function renderSyncPanel() {
   }
   const f = state.syncForm;
   if (f) {
-    h += '<p class="hint" style="margin:0 0 10px;">' + (es ? "Tus datos se guardan en un archivo de un repositorio privado tuyo, para que otro asistente los pueda leer y actualizar. El token se guarda solo en este teléfono." : "Your data is saved as a file in a private repository of yours so another assistant can read and update it. The token stays only on this phone.") + '</p>';
+    h += '<p class="hint" style="margin:0 0 10px;">' + (es ? "Tus datos se guardan en datos.json dentro de un repositorio PRIVADO tuyo (por ejemplo 305-datos), nunca en el de la app. El token se guarda cifrado solo en este teléfono y solo se usa con la app desbloqueada con tu PIN." : "Your data is saved as datos.json in a PRIVATE repository of yours (for example 305-datos), never in the app's repository. The token is stored encrypted only on this phone and is only used while the app is unlocked with your PIN.") + '</p>';
     h += '<div class="form-stack">';
     h += '<label class="opt-row-sub">' + (es ? "Usuario de GitHub" : "GitHub user") + '<input type="text" autocapitalize="off" autocomplete="off" spellcheck="false" data-scope="sync" data-field="owner" value="' + esc(f.owner) + '"></label>';
-    h += '<label class="opt-row-sub">' + (es ? "Repositorio privado" : "Private repository") + '<input type="text" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="305-save-datos" data-scope="sync" data-field="repo" value="' + esc(f.repo) + '"></label>';
+    h += '<label class="opt-row-sub">' + (es ? "Repositorio privado" : "Private repository") + '<input type="text" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="305-datos" data-scope="sync" data-field="repo" value="' + esc(f.repo) + '"></label>';
     h += '<label class="opt-row-sub">' + (es ? "Archivo" : "File") + '<input type="text" autocapitalize="off" autocomplete="off" spellcheck="false" data-scope="sync" data-field="path" value="' + esc(f.path) + '"></label>';
-    h += '<label class="opt-row-sub">Token<input type="password" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="' + (c && c.token ? (es ? "Ya guardado (déjalo vacío para no cambiarlo)" : "Saved (leave empty to keep it)") : "github_pat_…") + '" data-scope="sync" data-field="token" value="' + esc(f.token) + '"></label>';
+    h += '<label class="opt-row-sub">Token<input type="password" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="' + (c && (c.conToken || c.token) ? (es ? "Ya guardado (déjalo vacío para no cambiarlo)" : "Saved (leave empty to keep it)") : "github_pat_…") + '" data-scope="sync" data-field="token" value="' + esc(f.token) + '"></label>';
     h += '</div>';
+    h += '<p class="hint" style="margin:8px 0 0;">' + (es ? "Crea el token en GitHub: Settings → Developer settings → Fine-grained tokens. En Repository access elige solo 305-datos y en Permissions → Contents pon Read and write. Nada más." : "Create the token on GitHub: Settings → Developer settings → Fine-grained tokens. Under Repository access pick only 305-datos and set Permissions → Contents to Read and write. Nothing else.") + '</p>';
     if (f.error) h += '<p class="form-error">' + esc(f.error) + '</p>';
-    h += '<div style="display:flex;gap:8px;margin-top:10px;"><button class="pill-btn confirm" style="flex:1;" data-action="guardarSyncForm">' + (es ? "Guardar y sincronizar" : "Save and sync") + '</button><button class="pill-btn" style="flex:1;" data-action="cerrarSyncForm">' + t("cancel") + '</button></div>';
+    h += '<div style="display:flex;gap:8px;margin-top:10px;"><button class="pill-btn confirm" style="flex:1;" data-action="guardarSyncForm"' + (f.ocupado ? " disabled" : "") + '>' + (f.ocupado ? (es ? "Comprobando…" : "Checking…") : (es ? "Guardar y sincronizar" : "Save and sync")) + '</button><button class="pill-btn" style="flex:1;" data-action="cerrarSyncForm">' + t("cancel") + '</button></div>';
     h += '</div>';
     return h;
   }
@@ -549,6 +550,7 @@ function renderSyncPanel() {
   let estado;
   if (e.ocupado) estado = es ? "Sincronizando…" : "Syncing…";
   else if (e.error) estado = e.error;
+  else if (e.pendiente) estado = (es ? "Sin internet. Todo queda guardado en el teléfono y se sincroniza cuando vuelva la conexión." : "Offline. Everything is saved on this phone and will sync when you're back online.");
   else if (c.ultimaSync) estado = (es ? "Última sincronización: " : "Last sync: ") + new Date(c.ultimaSync).toLocaleString(es ? "es-ES" : "en-US", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
   else estado = es ? "Todavía no se ha sincronizado." : "Not synced yet.";
   h += '<p class="opt-row-sub">' + esc(c.owner + "/" + c.repo + " · " + (c.path || "datos.json")) + '</p>';

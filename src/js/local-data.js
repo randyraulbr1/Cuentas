@@ -395,6 +395,7 @@ function cerrarRestaurarRespaldo() { state.restaurarRespaldo = null; render(); }
 function leerRespaldo(texto) {
   let data = null;
   try { data = JSON.parse(String(texto || "").trim()); } catch (e) { return null; }
+  if (data && data.app === "305 Save" && !data.datos && data.interno && typeof internoCrudo === "function") data.datos = internoCrudo(data);
   if (!data || data.app !== "305 Save" || !data.datos || typeof data.datos !== "object") return null;
   return data;
 }

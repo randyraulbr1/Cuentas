@@ -59,11 +59,15 @@ public class MainActivity extends FragmentActivity {
     private TextView title;
     private TextView subtitle;
     private Button primaryButton;
-    private boolean unlocked = false;
+    private volatile boolean unlocked = false;
+    private volatile String currentPageUrl = "";
+    private static final String APP_ORIGIN_PREFIX = "https://randyraulbr1.github.io/Cuentas/";
+    private static final String KEY_SYNC_TOKEN = "sync_token_v1";
+    private static final String KEYSTORE_ALIAS = "save305_sync_key";
     private boolean biometricPromptShowing = false;
     private boolean showPinDigits = false;
     // 0 = normal, 1 = pidiendo PIN actual, 2 = nuevo PIN + confirmacion
-    private int changeStage = 0;
+    private volatile int changeStage = 0;
     private static final int FILE_CHOOSER_REQUEST = 4305;
     private ValueCallback<Uri[]> fileCallback;
 
@@ -423,7 +427,7 @@ public class MainActivity extends FragmentActivity {
         settings.setJavaScriptCanOpenWindowsAutomatically(true);
         settings.setMediaPlaybackRequiresUserGesture(true);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        settings.setUserAgentString(settings.getUserAgentString() + " 305SaveAndroid/0.4");
+        settings.setUserAgentString(settings.getUserAgentString() + " 305SaveAndroid/0.5");
         webView.addJavascriptInterface(new AndroidBridge(), "AndroidBridge");
 
         CookieManager cookies = CookieManager.getInstance();
@@ -505,6 +509,14 @@ public class MainActivity extends FragmentActivity {
             }
         });
         webView.setWebViewClient(new WebViewClient() {
+            @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                currentPageUrl = url == null ? "" : url;
+                super.onPageStarted(view, url, favicon);
+            }
+            @Override public void doUpdateVisitedHistory(WebView view, String url, boolean isReload) {
+                currentPageUrl = url == null ? "" : url;
+                super.doUpdateVisitedHistory(view, url, isReload);
+            }
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
                 String scheme = uri.getScheme();
@@ -631,6 +643,80 @@ public class MainActivity extends FragmentActivity {
         public void requestChangePin() {
             runOnUiThread(MainActivity.this::startChangePin);
         }
+
+        /*
+         * Token de GitHub para sincronizar los datos. Se guarda cifrado con una
+         * llave del Android Keystore y solo se entrega a la pagina de 305 Save
+         * despues de desbloquear la app con el PIN o la huella.
+         */
+        @JavascriptInterface
+        public boolean setSyncToken(String token) {
+            if (!puedeUsarToken()) return false;
+            try {
+                if (token == null || token.trim().isEmpty()) { prefs.edit().remove(KEY_SYNC_TOKEN).apply(); return true; }
+                prefs.edit().putString(KEY_SYNC_TOKEN, cifrar(token.trim())).apply();
+                return true;
+            } catch (Exception e) { return false; }
+        }
+
+        @JavascriptInterface
+        public String getSyncToken() {
+            if (!puedeUsarToken()) return "";
+            try {
+                String guardado = prefs.getString(KEY_SYNC_TOKEN, "");
+                return guardado.isEmpty() ? "" : descifrar(guardado);
+            } catch (Exception e) { return ""; }
+        }
+
+        @JavascriptInterface
+        public boolean hasSyncToken() {
+            return !prefs.getString(KEY_SYNC_TOKEN, "").isEmpty();
+        }
+
+        @JavascriptInterface
+        public void clearSyncToken() {
+            if (!currentPageUrl.startsWith(APP_ORIGIN_PREFIX)) return;
+            prefs.edit().remove(KEY_SYNC_TOKEN).apply();
+        }
+    }
+
+    private boolean puedeUsarToken() {
+        return unlocked && changeStage == 0 && currentPageUrl.startsWith(APP_ORIGIN_PREFIX);
+    }
+
+    private javax.crypto.SecretKey llaveToken() throws Exception {
+        java.security.KeyStore ks = java.security.KeyStore.getInstance("AndroidKeyStore");
+        ks.load(null);
+        if (ks.containsAlias(KEYSTORE_ALIAS)) {
+            return ((java.security.KeyStore.SecretKeyEntry) ks.getEntry(KEYSTORE_ALIAS, null)).getSecretKey();
+        }
+        javax.crypto.KeyGenerator kg = javax.crypto.KeyGenerator.getInstance(
+            android.security.keystore.KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
+        kg.init(new android.security.keystore.KeyGenParameterSpec.Builder(KEYSTORE_ALIAS,
+            android.security.keystore.KeyProperties.PURPOSE_ENCRYPT | android.security.keystore.KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(android.security.keystore.KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(android.security.keystore.KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setKeySize(256)
+            .build());
+        return kg.generateKey();
+    }
+
+    private String cifrar(String texto) throws Exception {
+        javax.crypto.Cipher c = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+        c.init(javax.crypto.Cipher.ENCRYPT_MODE, llaveToken());
+        byte[] iv = c.getIV();
+        byte[] datos = c.doFinal(texto.getBytes(StandardCharsets.UTF_8));
+        return android.util.Base64.encodeToString(iv, android.util.Base64.NO_WRAP) + ":" +
+            android.util.Base64.encodeToString(datos, android.util.Base64.NO_WRAP);
+    }
+
+    private String descifrar(String guardado) throws Exception {
+        String[] partes = guardado.split(":", 2);
+        byte[] iv = android.util.Base64.decode(partes[0], android.util.Base64.NO_WRAP);
+        byte[] datos = android.util.Base64.decode(partes[1], android.util.Base64.NO_WRAP);
+        javax.crypto.Cipher c = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+        c.init(javax.crypto.Cipher.DECRYPT_MODE, llaveToken(), new javax.crypto.spec.GCMParameterSpec(128, iv));
+        return new String(c.doFinal(datos), StandardCharsets.UTF_8);
     }
 
     private void startChangePin() {

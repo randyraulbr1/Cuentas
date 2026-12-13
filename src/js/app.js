@@ -63,7 +63,7 @@ async function enterProfile(id) {
   state.pagosTrabajo = d.pagosTrabajo || [];
   state.localAccounts = Array.isArray(d.cuentasLocales) ? d.cuentasLocales : [];
   state.localTxs = Array.isArray(d.movimientos) ? d.movimientos : [];
-  state.notas = Array.isArray(d.notas) ? d.notas : [];
+  state.notas = typeof normalizarNotas === "function" ? normalizarNotas(d.notas) : (Array.isArray(d.notas) ? d.notas : []);
   state.accountForm = null; state.txForm = null; state.confirmDeleteAccountId = null; state.confirmDeleteTxId = null;
   state.expandedCloudCardIds = {}; state.showTxDetalle = null;
   try { await migrarDatosLocales(); } catch (e) { console.error("migracion local", e); }
