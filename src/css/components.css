@@ -339,3 +339,20 @@ input::placeholder { color: var(--text-muted); opacity: 0.7; }
 .cc-card.cc-light { color: #111; }
 .cc-card.cc-light .cc-wave { color: #111; }
 .cc-card.cc-light::after { background: radial-gradient(120% 90% at 85% -10%, rgba(255,255,255,0.35), transparent 55%); }
+
+/* v193: Total a pagar este mes (Pagos) */
+.mes-desglose { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
+.mes-titulo { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted); margin-bottom: 4px; }
+.mes-fila { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 0; font-size: 14px; }
+.mes-nombre { color: var(--text); font-weight: 600; }
+.mes-der { display: flex; align-items: center; gap: 8px; }
+.mes-der b { color: var(--text); font-weight: 700; }
+.mes-der .status-pill { margin-top: 0; }
+.mes-sub { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--text-muted); padding: 0 0 4px 12px; }
+.mes-sub.ok { opacity: .75; }
+.mes-sub svg { width: 12px; height: 12px; vertical-align: -2px; }
+.mes-total { border-top: 1px solid var(--border); margin-top: 4px; padding-top: 10px; font-size: 15px; }
+.mes-total .mes-nombre, .mes-total b { font-weight: 800; }
+.mes-total b { color: var(--accent); }
+.mes-resumen { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; font-size: 12.5px; color: var(--text-muted); }
+.mes-resumen b { color: var(--text); }

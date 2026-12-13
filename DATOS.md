@@ -1,6 +1,6 @@
 # 305 Save: guía completa para el asistente de IA
 
-Escrita a partir del código de la app versión **v192** (repositorio `randyraulbr1/Cuentas`, 13 dic 2026). Todos los nombres, montos e ids de los ejemplos son inventados.
+Escrita a partir del código de la app versión **v193** (repositorio `randyraulbr1/Cuentas`, 13 dic 2026). Todos los nombres, montos e ids de los ejemplos son inventados.
 
 Esta guía es para el asistente que lee y escribe el archivo `datos.json` del repositorio privado de datos. Explica qué hace la app, qué guarda, cómo calcula cada cifra, cómo mezcla los cambios y cómo escribir sin romper nada.
 
@@ -53,6 +53,10 @@ De arriba abajo:
    - Al tocar Pagado, el usuario elige de dónde salió el dinero; si fue del débito, se resta de la primera cuenta de débito.
    - La app marca sola un pago fijo como pagado si encuentra un gasto de este mes que coincide (monto parecido con ±10 % o ±3, y mismo comercio, nombre parecido o misma categoría). Si la coincidencia es dudosa, lo marca "revisar".
    - Total de pagos fijos y cuántos van pagados.
+   - **Este mes** (desde v193), debajo del total: desglose con **Pagos fijos**, **Cuotas de préstamos** (`montoPago` de cada préstamo con saldo, o pagado este mes) y **Mínimos de tarjetas** (`liab_pago_minimo` de cada tarjeta con balance, o pagada este mes), y el **Total a pagar este mes** que suma los tres, con "Ya pagado este mes" y "Aún debes pagar este mes".
+     - Cada línea dice Pagado, Pendiente o "Falta $X". Pago fijo pagado = `pagadoMes` es el mes actual. Cuota pagada = `ultimoPago` (o un pago en `pagosRealizados`) cae en el mes actual. Mínimo de tarjeta = suma de los pagos a esa tarjeta este mes (movimientos con `tarjeta_id`) contra su mínimo.
+     - Un pago fijo con el mismo nombre que un préstamo o una tarjeta no se suma dos veces; la app avisa cuál.
+     - Es solo visual: no guarda nada nuevo en `datos.json` y no cambia "Disponible este mes" de Inicio. Para marcar algo como pagado se usan los mismos datos de siempre.
    - En modo pareja, cada pago fijo puede ser del usuario o de la pareja.
 2. **Pagos a plazos** (`loans`): préstamos por cuotas (carro, etc.). Saldo, monto original, cuota, tasa de interés anual, frecuencia (semanal, quincenal, mensual), fecha del último pago, pago automático, progreso pagado, próxima fecha, cuántos pagos faltan e interés estimado. Botón para registrar un pago (el interés del periodo se calcula y solo el resto baja el saldo).
    - **Pago automático:** si `automatico` es `true`, cada vez que se abre la app se aplican solas las cuotas cuyas fechas ya pasaron y se resta el dinero del débito (o del ahorro, según `fuenteAutomatica`).

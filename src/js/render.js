@@ -40,6 +40,41 @@ function renderDeudasPanel(total) {
 }
 
 /* v191: aviso de APK nuevo (solo en la app de Android). */
+/* v193: desglose del mes debajo de los pagos fijos. Solo visual. */
+function renderTotalDelMes(subs) {
+  const es = LANG === "es";
+  const r = resumenPagosDelMes(subs);
+  const pill = (linea) => {
+    if (linea.total <= 0) return "";
+    if (linea.pendiente <= 0) return '<span class="status-pill verde">' + t("pagadoEsteMesLbl") + '</span>';
+    if (linea.pagado <= 0) return '<span class="status-pill amarillo">' + t("pendienteEsteMesLbl") + '</span>';
+    return '<span class="status-pill amarillo">' + (es ? "Falta " : "Left ") + sym() + fmt2(linea.pendiente) + '</span>';
+  };
+  const fila = (nombre, linea, detalle) => {
+    let h = '<div class="mes-fila"><span class="mes-nombre">' + esc(nombre) + '</span><span class="mes-der"><b>' + sym() + fmt2(linea.total) + '</b>' + pill(linea) + '</span></div>';
+    if (detalle && linea.items.length > 0) {
+      linea.items.forEach((x) => {
+        const ok = x.pendiente <= 0;
+        h += '<div class="mes-sub' + (ok ? " ok" : "") + '"><span>' + (ok ? icon("check") + " " : "") + esc(x.nombre || "") + '</span><span>' + sym() + fmt2(x.monto) + ' · ' + (ok ? t("pagadoEsteMesLbl") : (x.pendiente < x.monto ? (es ? "falta " : "left ") + sym() + fmt2(x.pendiente) : t("pendienteEsteMesLbl"))) + '</span></div>';
+      });
+    }
+    return h;
+  };
+  let h = '<div class="mes-desglose" id="total-del-mes">';
+  h += '<div class="mes-titulo">' + (es ? "Este mes" : "This month") + '</div>';
+  h += fila(es ? "Pagos fijos" : "Fixed bills", r.fijos, false);
+  h += fila(es ? "Cuotas de préstamos" : "Loan payments", r.cuotas, true);
+  h += fila(es ? "Mínimos de tarjetas" : "Card minimums", r.minimos, true);
+  h += '<div class="mes-fila mes-total"><span class="mes-nombre">' + (es ? "Total a pagar este mes" : "Total to pay this month") + '</span><span class="mes-der"><b>' + sym() + fmt2(r.total) + '</b></span></div>';
+  h += '<div class="mes-resumen"><span>' + t("pagadoEsteMesTotalLbl") + ' <b>' + sym() + fmt2(r.pagado) + '</b></span><span>' + t("pendienteEsteMesTotalLbl") + ' <b>' + sym() + fmt2(r.pendiente) + '</b></span></div>';
+  if (r.repetidos.length > 0) {
+    h += '<p class="hint" style="margin:6px 0 0;">' + (es ? "No se suma dos veces: " : "Not counted twice: ") + esc(r.repetidos.join(", ")) + (es ? " (ya está en préstamos o tarjetas)." : " (already in loans or cards).") + '</p>';
+  }
+  h += '<p class="hint" style="margin:6px 0 0;">' + (es ? "Solo para llevar la cuenta. \u201cDisponible este mes\u201d en Inicio no cambia." : "Just for tracking. \u201cAvailable this month\u201d on Home does not change.") + '</p>';
+  h += '</div>';
+  return h;
+}
+
 function renderApkNuevaPanel() {
   if (!state.apkNueva) return "";
   const es = LANG === "es";
@@ -1086,7 +1121,9 @@ function renderApp() {
       html += '<div class="mini-total"><span>' + t("subsPagados")(paidCount, state.subs.length) + '</span></div>';
     }
     const unifiedTotal = mainList.reduce((sum, e) => sum + toNum(e.item.monto), 0);
-    html += '<div class="mini-total"><span>' + t("totalPagosFijos") + '</span><b>' + sym() + fmt0(unifiedTotal) + '</b></div></div>';
+    html += '<div class="mini-total"><span>' + t("totalPagosFijos") + '</span><b>' + sym() + fmt0(unifiedTotal) + '</b></div>';
+    if (!state.editingSubs) html += renderTotalDelMes(mainList.map((e) => e.item));
+    html += '</div>';
 
     if (showSeparatePartnerPanel) {
       html += '<div class="panel"><div class="panel-head-row"><div><h2 style="margin-bottom:0;">' + esc(state.coupleNamePartner) + '</h2></div></div>';

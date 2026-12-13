@@ -182,6 +182,61 @@ function computeTotals() {
   return { ingresoEfectivo, totalSubs, totalMinimos, totalPrestamos, totalDeuda, cardsConLimite, cloudCardsConLimite, creditoDisponible, disponibleBruto, ratioComprometido, liveStatus };
 }
 
+/* v193: "Total a pagar este mes" de Pagos. Es solo visual: no cambia computeTotals
+   ("Disponible este mes" sigue siendo ingreso - pagos fijos - cuotas) ni guarda nada.
+   Usa los estados que ya existen: sub.pagadoMes, loan.ultimoPago / pagosRealizados
+   y los pagos registrados a cada tarjeta (movimientos con tarjeta_id). */
+function nombreNormalizado(s) {
+  return String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
+}
+function pagadoATarjetaEsteMes(cardId) {
+  const mk = monthKey();
+  return (state.localTxs || []).filter((tx) => tx && tx.tarjeta_id && tx.tarjeta_id === cardId && String(tx.fecha || "").slice(0, 7) === mk)
+    .reduce((a, tx) => a + Math.abs(toNum(tx.monto)), 0);
+}
+function cuotaPagadaEsteMes(l) {
+  const mk = monthKey();
+  if (String(l.ultimoPago || "").slice(0, 7) === mk) return true;
+  return Array.isArray(l.pagosRealizados) && l.pagosRealizados.some((p) => p && String(p.fecha || "").slice(0, 7) === mk);
+}
+function resumenPagosDelMes(subs) {
+  const r2 = (n) => Math.round(n * 100) / 100;
+  const mk = monthKey();
+  const loans = (state.loans || []).filter((l) => toNum(l.montoPago) > 0 && (toNum(l.saldoTotal) > 0 || cuotaPagadaEsteMes(l)));
+  const cards = localCreditCards().filter((c) => toNum(c.liab_pago_minimo) > 0 && (toNum(c.balance_current) > 0 || pagadoATarjetaEsteMes(c.account_id) > 0));
+  // Un pago fijo con el mismo nombre que un préstamo o una tarjeta no se suma dos veces.
+  const nombresDeuda = {};
+  loans.forEach((l) => { const k = nombreNormalizado(l.nombre); if (k) nombresDeuda[k] = l.nombre; });
+  cards.forEach((c) => { const k = nombreNormalizado(c.name); if (k) nombresDeuda[k] = c.name; });
+  const repetidos = [];
+  const fijos = (subs || []).filter((s) => {
+    const k = nombreNormalizado(s.nombre);
+    if (k && nombresDeuda[k] && toNum(s.monto) > 0) { repetidos.push(s.nombre); return false; }
+    return true;
+  });
+  const linea = (items) => {
+    const total = r2(items.reduce((a, x) => a + x.monto, 0));
+    const pendiente = r2(items.reduce((a, x) => a + x.pendiente, 0));
+    return { total, pendiente, pagado: r2(total - pendiente), items };
+  };
+  const lineaFijos = linea(fijos.map((s) => {
+    const monto = Math.max(toNum(s.monto), 0);
+    return { nombre: s.nombre, monto, pendiente: s.pagadoMes === mk ? 0 : monto };
+  }));
+  const lineaCuotas = linea(loans.map((l) => {
+    const monto = Math.max(toNum(l.montoPago), 0);
+    return { nombre: l.nombre || t("loanNombrePh"), monto, pendiente: cuotaPagadaEsteMes(l) ? 0 : monto };
+  }));
+  const lineaMinimos = linea(cards.map((c) => {
+    const monto = Math.max(toNum(c.liab_pago_minimo), 0);
+    const pagado = pagadoATarjetaEsteMes(c.account_id);
+    return { nombre: c.name || t("cardNombrePh"), monto, pendiente: Math.max(monto - pagado, 0) };
+  }));
+  const total = r2(lineaFijos.total + lineaCuotas.total + lineaMinimos.total);
+  const pendiente = r2(lineaFijos.pendiente + lineaCuotas.pendiente + lineaMinimos.pendiente);
+  return { fijos: lineaFijos, cuotas: lineaCuotas, minimos: lineaMinimos, total, pendiente, pagado: r2(total - pendiente), repetidos };
+}
+
 function computeResultado(t2) {
   const restoTrasMinimos = t2.disponibleBruto - t2.totalMinimos;
   if (restoTrasMinimos < 0) return { insuficiente: true, faltante: Math.abs(restoTrasMinimos) };
