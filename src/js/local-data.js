@@ -77,10 +77,38 @@ function aplicarMovimientoASaldo(tx, signo) {
   if (card) card.balance_current = Math.round(Math.max(toNum(card.balance_current) - Math.abs(toNum(tx.monto)) * signo, 0) * 100) / 100;
 }
 
+/* ---------- Color de cada cuenta y tarjeta (v191) ----------
+   Se guarda en la cuenta como acc.color = "#rrggbb" (va en interno.cuentasLocales y en el
+   respaldo). Sin color guardado, la cuenta se ve como antes. */
+const COLORES_CUENTA = ["#1B4E8C", "#B3202E", "#6E7681", "#0E7C66", "#5B3A9E", "#111111", "#C2185B", "#E65100", "#B08D2E", "#00838F"];
+function colorValido(c) { const s = String(c || "").trim(); return /^#[0-9a-fA-F]{6}$/.test(s) ? s.toUpperCase() : null; }
+function colorCuenta(acc) { return acc ? colorValido(acc.color) : null; }
+function mezclarConNegro(hex, f) {
+  const n = parseInt(hex.slice(1), 16);
+  const c = (v) => Math.round(v * (1 - f)).toString(16).padStart(2, "0");
+  return "#" + c((n >> 16) & 255) + c((n >> 8) & 255) + c(n & 255);
+}
+function colorEsClaro(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  const lin = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+  const l = 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255);
+  return l > 0.45;
+}
+/* Fondo de tarjeta con el mismo estilo que los degradados de siempre. */
+function degradadoCuenta(hex) {
+  const claro = colorEsClaro(hex);
+  return "linear-gradient(140deg," + hex + " 0%," + mezclarConNegro(hex, claro ? 0.1 : 0.4) + " 55%," + mezclarConNegro(hex, claro ? 0.22 : 0.62) + " 100%)";
+}
+function setCuentaFormColor(c) {
+  if (!state.accountForm) return;
+  state.accountForm.color = c === "auto" ? "" : (colorValido(c) || "");
+  render();
+}
+
 /* ---------- Formulario de cuenta ---------- */
 function nuevaCuenta(tipo) {
   pushOverlayNavState("cuentaForm");
-  state.accountForm = { id: null, tipo: tipo === "credito" || tipo === "ahorro" ? tipo : "debito", nombre: "", saldo: "", mask: "", limite: "", apr: "", minimo: "", diaPago: "", error: "" };
+  state.accountForm = { id: null, tipo: tipo === "credito" || tipo === "ahorro" ? tipo : "debito", nombre: "", saldo: "", mask: "", limite: "", apr: "", minimo: "", diaPago: "", color: "", error: "" };
   render();
 }
 function editarCuenta(id) {
@@ -92,7 +120,7 @@ function editarCuenta(id) {
     limite: acc.balance_limit != null && acc.balance_limit !== "" ? String(acc.balance_limit) : "",
     apr: acc.liab_apr != null && acc.liab_apr !== "" ? String(acc.liab_apr) : "",
     minimo: acc.liab_pago_minimo != null && acc.liab_pago_minimo !== "" ? String(acc.liab_pago_minimo) : "",
-    diaPago: acc.dia_pago ? String(acc.dia_pago) : "", error: "",
+    diaPago: acc.dia_pago ? String(acc.dia_pago) : "", color: colorCuenta(acc) || "", error: "",
   };
   state.confirmDeleteAccountId = null;
   render();
@@ -113,6 +141,8 @@ function guardarCuenta() {
   if (!acc) { acc = { account_id: uid() }; state.localAccounts.push(acc); }
   acc.name = nombre;
   acc.mask = String(f.mask || "").replace(/\D/g, "").slice(-4);
+  const color = colorValido(f.color);
+  if (color) acc.color = color; else delete acc.color;
   const saldo = Math.round(numDe(f.saldo) * 100) / 100;
   if (f.tipo === "credito") {
     acc.type = "credit"; acc.subtype = "credit card";

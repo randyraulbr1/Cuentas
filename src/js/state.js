@@ -8,7 +8,7 @@ const fmt2 = (n) => (isFinite(Number(n)) ? Number(n) : 0).toLocaleString(LANG ==
 
 const fmt10 = (n) => (Math.round((isFinite(n) ? n : 0) / 10) * 10).toLocaleString(LANG === "es" ? "es-ES" : "en-US", { maximumFractionDigits: 0 });
 
-const APP_VERSION = "v190";
+const APP_VERSION = "v191";
 const BUILD_DATE = "12/13 UTC";
 
 let uidCounter = 1;
@@ -149,6 +149,7 @@ const state = {
   showAgregarTurno: false, agregarTurnoForm: { fecha: "", horas: "" },
   showPagoTrabajo: false, pagoTrabajoForm: null, workPagoFlash: false, confirmDeletePagoTrabajoId: null,
   resultado: null, confirmReset: false, savedFlash: false, storageError: false,
+  apkNueva: null, apkMsg: "",
   evaluarCompraMonto: "", subscriptionReviewOpen: false, subscriptionAssistKey: null, subscriptionAssistCopied: false,
 };
 

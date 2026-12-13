@@ -46,6 +46,10 @@ jobs:
         run: |
           mkdir -p ../downloads
           cp app/build/outputs/apk/debug/app-debug.apk ../downloads/305-Save-prueba.apk
+          VERSION=$(grep -oP 'NATIVE_VERSION = "\K[0-9]+\.[0-9]+' app/src/main/java/com/randybejerano/save305/MainActivity.java)
+          test -n "$VERSION"
+          printf '{"android":"%s","apk":"downloads/305-Save-prueba.apk","fecha":"%s"}\n' "$VERSION" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > ../downloads/apk-version.json
+          cat ../downloads/apk-version.json
 
       - name: Upload workflow copy
         uses: actions/upload-artifact@v4
@@ -59,7 +63,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add downloads/305-Save-prueba.apk mobile/test-signing/debug.keystore
+          git add downloads/305-Save-prueba.apk downloads/apk-version.json mobile/test-signing/debug.keystore
           if ! git diff --cached --quiet; then
             git commit -m "Publish latest 305 Save test APK"
             for i in 1 2 3 4 5; do

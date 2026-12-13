@@ -443,7 +443,62 @@ function verMesTendencia(mk) {
   render();
 }
 
+/* ---------- v191: actualizar el APK de Android desde la app ----------
+   Los cambios de la pagina llegan solos (service worker). El APK solo cambia cuando
+   hay algo nativo nuevo; el bot publica su version en downloads/apk-version.json. */
+let ultimaRevisionApk = 0;
+function numVersionNativa(v) {
+  const m = String(v || "").match(/^(\d+)\.(\d+)/);
+  return m ? Number(m[1]) * 100 + Number(m[2]) : 0;
+}
+async function comprobarApkNueva(forzar) {
+  if (!isAndroidShell()) return false;
+  if (!forzar && Date.now() - ultimaRevisionApk < 10 * 60 * 1000) return !!state.apkNueva;
+  ultimaRevisionApk = Date.now();
+  try {
+    const res = await fetch("downloads/apk-version.json?t=" + Date.now(), { cache: "no-store" });
+    if (!res.ok) return !!state.apkNueva;
+    const info = await res.json();
+    const remota = numVersionNativa(info && info.android);
+    const nueva = remota > versionAndroid() ? String(info.android) : null;
+    if (nueva !== state.apkNueva) {
+      state.apkNueva = nueva;
+      if (!nueva) state.apkMsg = "";
+      UPDATE_AVAILABLE = !!nueva;
+      render();
+    }
+  } catch (e) {}
+  return !!state.apkNueva;
+}
+function instalarApkNueva() {
+  const es = LANG === "es";
+  if (window.AndroidBridge && typeof window.AndroidBridge.installUpdate === "function") {
+    try { window.AndroidBridge.installUpdate(); state.apkMsg = es ? "Descargando…" : "Downloading…"; render(); return; } catch (e) {}
+  }
+  // APK de antes de la 0.6: se baja con el navegador del teléfono, una sola vez.
+  state.apkMsg = es ? "Se abre el navegador para bajar la app. Cuando termine, toca el archivo para instalarla. Tus datos se quedan." : "Your browser opens to download the app. When it finishes, tap the file to install it. Your data stays.";
+  render();
+  location.href = "intent://randyraulbr1.github.io/Cuentas/downloads/305-Save-prueba.apk#Intent;scheme=https;action=android.intent.action.VIEW;end";
+}
+window.onAndroidUpdate = (estado) => {
+  const es = LANG === "es";
+  const textos = {
+    descargando: es ? "Descargando la versión nueva…" : "Downloading the new version…",
+    permiso: es ? "Android pide permiso: activa \"Permitir de esta fuente\" para 305 Save y vuelve a la app." : "Android needs permission: turn on \"Allow from this source\" for 305 Save and come back.",
+    sinPermiso: es ? "Sin ese permiso no se puede instalar. Toca Instalar para intentarlo otra vez." : "Without that permission it can't install. Tap Install to try again.",
+    instalando: es ? "Toca Actualizar en la ventana de Android. Tus datos se quedan." : "Tap Update in the Android window. Your data stays.",
+    error: es ? "No se pudo bajar la versión nueva. Revisa el internet y vuelve a tocar Instalar." : "Couldn't download the new version. Check your internet and tap Install again.",
+  };
+  state.apkMsg = textos[estado] || "";
+  render();
+};
+
 async function actualizarApp() {
+  if (isAndroidShell() && await comprobarApkNueva(true)) {
+    state.apkMsg = LANG === "es" ? "Hay un APK nuevo. Toca Instalar." : "There's a new APK. Tap Install.";
+    render();
+    return;
+  }
   try {
     if (saveTimeout) { clearTimeout(saveTimeout); saveTimeout = null; saveUserDataNow(); }
     try { sessionStorage.setItem("305-save-safe-update", String(Date.now())); } catch (error) {}
@@ -527,7 +582,14 @@ root.addEventListener("input", (e) => {
   if (scope === "coupleNameSelf") { state.coupleNameSelf = el.value; scheduleSave(); return; }
   if (scope === "coupleNamePartner") { state.coupleNamePartner = el.value; scheduleSave(); return; }
   if (scope === "cash") { state.cash = sanitizeNum(el.value); scheduleSave(); return; }
-  if (scope === "accountForm" && state.accountForm) { state.accountForm[el.dataset.field] = el.value; state.accountForm.error = ""; return; }
+  if (scope === "accountForm" && state.accountForm) {
+    state.accountForm[el.dataset.field] = el.value; state.accountForm.error = "";
+    if (el.dataset.field === "color") {
+      const c = colorValido(el.value), lbl = root.querySelector("#acc-color-custom");
+      if (c && lbl) { root.querySelectorAll(".acc-color-opt.sel").forEach((x) => x.classList.remove("sel")); lbl.classList.add("sel"); lbl.style.background = c; if (lbl.firstChild && lbl.firstChild.nodeType === 3) lbl.firstChild.textContent = ""; }
+    }
+    return;
+  }
   if (scope === "sync" && state.syncForm) { state.syncForm[el.dataset.field] = el.value; state.syncForm.error = ""; return; }
   if (scope === "restaurarTexto" && state.restaurarRespaldo) { state.restaurarRespaldo.texto = el.value; state.restaurarRespaldo.error = ""; return; }
   if (scope === "txForm" && state.txForm) { state.txForm[el.dataset.field] = el.value; state.txForm.error = ""; return; }
@@ -862,7 +924,7 @@ root.addEventListener("click", (e) => {
   const freq = btn.dataset.freq;
   const payType = btn.dataset.type;
   const map = {
-    actualizar: actualizarApp, undo: undo,
+    actualizar: actualizarApp, undo: undo, instalarApkNueva: instalarApkNueva,
     setBankExpenseSort: () => {
       state.bankExpenseSort = ["monto", "monto_desc", "nombre"].indexOf(id) !== -1 ? id : "fecha";
       state.bankExpenseScrollTop = 0; state.bankExpenseSearch = "";
@@ -929,7 +991,7 @@ root.addEventListener("click", (e) => {
       scheduleSave(); render();
     },
     startImportarBanco: startImportarBanco, confirmTxCategoria: () => confirmTxCategoria(id),
-    nuevaCuenta: () => nuevaCuenta(id), editarCuenta: () => editarCuenta(id), cerrarCuentaForm: cerrarCuentaForm, guardarCuenta: guardarCuenta,
+    nuevaCuenta: () => nuevaCuenta(id), editarCuenta: () => editarCuenta(id), setCuentaFormColor: () => setCuentaFormColor(id), cerrarCuentaForm: cerrarCuentaForm, guardarCuenta: guardarCuenta,
     setCuentaFormTipo: () => setCuentaFormTipo(id), askDeleteAccount: () => askDeleteAccount(id), cancelDeleteAccount: cancelDeleteAccount, removeAccount: () => removeAccount(id),
     nuevoMovimiento: () => nuevoMovimiento(id), pagarTarjeta: () => pagarTarjeta(id), editarMovimiento: () => editarMovimiento(id), cerrarTxForm: cerrarTxForm, guardarMovimiento: guardarMovimiento,
     abrirSyncForm: abrirSyncForm, cerrarSyncForm: cerrarSyncForm, guardarSyncForm: guardarSyncForm, desconectarSync: desconectarSync,
@@ -1115,7 +1177,7 @@ if ("serviceWorker" in navigator) {
     registrationPromise.then((reg) => {
       if (!reg) return;
       document.addEventListener("visibilitychange", () => {
-        if (document.visibilityState === "visible") reg.update().catch(() => {});
+        if (document.visibilityState === "visible") { reg.update().catch(() => {}); comprobarApkNueva(false); }
       });
       setInterval(() => reg.update().catch(() => {}), 15 * 60 * 1000);
     }).catch(() => {});
@@ -1127,3 +1189,6 @@ window.onAndroidPinChanged = () => {
   state.pinMsg = LANG === "es" ? "PIN cambiado. Tus datos siguen igual." : "PIN changed. Your data is unchanged.";
   render();
 };
+
+// v191: al abrir la app de Android, mira si hay un APK nuevo.
+setTimeout(() => { comprobarApkNueva(true); }, 2500);

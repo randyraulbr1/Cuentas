@@ -14,6 +14,15 @@ function saldoDebitoBanco() {
   }, 0);
 }
 
+/* v191: aviso de APK nuevo (solo en la app de Android). */
+function renderApkNuevaPanel() {
+  if (!state.apkNueva) return "";
+  const es = LANG === "es";
+  let h = '<div class="panel backup-nudge apk-update"><div class="backup-nudge-text"><b>' + (es ? "Hay una versión nueva de la app" : "A new app version is ready") + '</b><small>' + esc(state.apkMsg || (es ? "Se instala encima de la que tienes. Tus datos se quedan." : "It installs over the one you have. Your data stays.")) + '</small></div>';
+  h += '<button class="pill-btn confirm" data-action="instalarApkNueva">' + (es ? "Instalar" : "Install") + '</button></div>';
+  return h;
+}
+
 function renderCuentasPanel() {
   let html = '<div class="panel" id="mis-cuentas-panel">';
   html += '<div class="panel-head-row"><div><h2 style="margin-bottom:2px;">' + (LANG === "es" ? "Mis cuentas" : "My accounts") + '</h2><p class="hint" style="margin-bottom:0;">' + (LANG === "es" ? "Todo se guarda solo en este teléfono." : "Everything stays on this phone.") + '</p></div>';
@@ -27,7 +36,8 @@ function renderCuentasPanel() {
         const saldo = saldoCuenta(acc);
         const dueno = state.coupleMode && state.accountOwner[acc.account_id] === "partner" ? ' · ' + esc(state.coupleNamePartner || (LANG === "es" ? "pareja" : "partner")) : "";
         html += '<button type="button" class="acc-row" data-action="editarCuenta" data-id="' + esc(acc.account_id) + '">';
-        html += '<span class="acc-ico">' + icon(tipo === "credito" ? "card" : tipo === "ahorro" ? "bills" : "bank") + '</span>';
+        const accColor = colorCuenta(acc);
+        html += '<span class="acc-ico"' + (accColor ? ' style="background:' + degradadoCuenta(accColor) + ';color:' + (colorEsClaro(accColor) ? "#111" : "#fff") + ';"' : "") + '>' + icon(tipo === "credito" ? "card" : tipo === "ahorro" ? "bills" : "bank") + '</span>';
         html += '<span class="acc-info"><b>' + esc(acc.name || cuentaTipoLabel(tipo)) + (acc.mask ? ' <small>••' + esc(acc.mask) + '</small>' : "") + '</b><small>' + cuentaTipoLabel(tipo) + dueno + '</small></span>';
         html += '<span class="acc-amt' + (tipo === "credito" && saldo > 0 ? " neg" : saldo < 0 ? " neg" : "") + '">' + (tipo === "credito" && saldo > 0 ? "−" : saldo < 0 ? "−" : "") + sym() + fmt2(Math.abs(saldo)) + '</span>';
         html += '</button>';
@@ -38,6 +48,21 @@ function renderCuentasPanel() {
   if (state.bankImportMsg) html += '<p class="opt-row-sub" style="margin-top:8px;">' + esc(state.bankImportMsg) + '</p>';
   html += '</div>';
   return html;
+}
+
+/* v191: selector de color de la cuenta o tarjeta. "Auto" deja el color de siempre. */
+function renderColorCuentaPicker(f) {
+  const actual = colorValido(f.color);
+  const es = LANG === "es";
+  let h = '<div class="goal-field"><label>' + (es ? "Color" : "Color") + '</label><div class="acc-color-row" role="radiogroup" aria-label="' + (es ? "Color de la cuenta" : "Account color") + '">';
+  h += '<button type="button" class="acc-color-opt auto' + (!actual ? " sel" : "") + '" data-action="setCuentaFormColor" data-id="auto" aria-label="' + (es ? "Color automático" : "Automatic color") + '" title="' + (es ? "Automático" : "Automatic") + '">' + (es ? "Auto" : "Auto") + '</button>';
+  COLORES_CUENTA.forEach((c) => {
+    h += '<button type="button" class="acc-color-opt' + (actual === c ? " sel" : "") + '" data-action="setCuentaFormColor" data-id="' + c + '" style="background:' + c + ';" aria-label="' + c + '"></button>';
+  });
+  const propio = actual && COLORES_CUENTA.indexOf(actual) === -1;
+  h += '<label class="acc-color-opt custom' + (propio ? " sel" : "") + '" id="acc-color-custom" title="' + (es ? "Otro color" : "Other color") + '"' + (propio ? ' style="background:' + actual + ';"' : "") + '>' + (propio ? "" : "+") + '<input type="color" id="acc-color" data-scope="accountForm" data-field="color" value="' + (actual || "#1B4E8C").toLowerCase() + '" aria-label="' + (es ? "Elegir otro color" : "Pick another color") + '"></label>';
+  h += '</div></div>';
+  return h;
 }
 
 function renderCuentaFormSheet() {
@@ -53,6 +78,7 @@ function renderCuentaFormSheet() {
   h += '</div>';
   h += '<div class="form-stack">';
   h += '<div class="goal-field"><label>' + (LANG === "es" ? "Nombre" : "Name") + '</label><input type="text" id="acc-nombre" data-scope="accountForm" data-field="nombre" maxlength="40" placeholder="' + (esCredito ? "Chase Freedom" : "Bank of America") + '" value="' + esc(f.nombre) + '"></div>';
+  h += renderColorCuentaPicker(f);
   h += '<div class="goal-grid"><div class="goal-field"><label>' + (esCredito ? (LANG === "es" ? "Lo que debes hoy" : "Balance owed today") : (LANG === "es" ? "Saldo de hoy" : "Balance today")) + ' ' + sym() + '</label><input type="text" inputmode="decimal" id="acc-saldo" data-scope="accountForm" data-field="saldo" placeholder="0" value="' + esc(f.saldo) + '"></div>';
   h += '<div class="goal-field"><label>' + (LANG === "es" ? "Últimos 4 (opcional)" : "Last 4 (optional)") + '</label><input type="text" inputmode="numeric" maxlength="4" id="acc-mask" data-scope="accountForm" data-field="mask" placeholder="1234" value="' + esc(f.mask) + '"></div></div>';
   if (esCredito) {
@@ -335,7 +361,8 @@ function renderPartnerDashboardSheet() {
     cards.forEach((c) => {
       const saldo = toNum(c.balance_current), lim = toNum(c.balance_limit);
       const uso = lim > 0 ? Math.min((saldo / lim) * 100, 100) : null;
-      h += '<div class="cc-line" style="padding:8px 0;border-bottom:1px solid var(--border);"><span>' + esc(c.name || t("cardNombrePh")) + '</span><span>' + sym() + fmt0(saldo) + (uso !== null ? ' · ' + Math.round(uso) + '%' : '') + '</span></div>';
+      const pc = colorCuenta(c);
+      h += '<div class="cc-line" style="padding:8px 0;border-bottom:1px solid var(--border);"><span>' + (pc ? '<i class="acc-color-dot" style="background:' + pc + ';"></i>' : "") + esc(c.name || t("cardNombrePh")) + '</span><span>' + sym() + fmt0(saldo) + (uso !== null ? ' · ' + Math.round(uso) + '%' : '') + '</span></div>';
     });
   }
 
@@ -464,6 +491,8 @@ function renderOpcionesTab() {
   h += '<button class="pill-btn wide" data-action="abrirRestaurarRespaldo">' + (LANG === "es" ? "Restaurar respaldo" : "Restore backup") + '</button>';
   h += '<button class="pill-btn wide update" data-action="actualizar">' + t("update") + (UPDATE_AVAILABLE ? '<span class="dot"></span>' : '') + '</button>';
   h += '</div>';
+  if (state.apkNueva) h += '<div style="margin-top:10px;">' + renderApkNuevaPanel() + '</div>';
+  else if (state.apkMsg) h += '<p class="opt-row-sub" style="margin-top:8px;">' + esc(state.apkMsg) + '</p>';
   if (state.respaldoMsg) h += '<p class="opt-row-sub" style="margin-top:8px;">' + esc(state.respaldoMsg) + '</p>';
   const rr = state.restaurarRespaldo;
   if (rr) {
@@ -796,6 +825,7 @@ function renderApp() {
     html += '<div class="hero-sub"><span>' + t("disponibleHoyLbl") + '</span><b>' + sym() + fmt0(debitoBanco) + '</b></div>';
     html += '<div class="hero-actions"><button class="hero-action" data-action="nuevoMovimiento" data-id="gasto">' + icon("plus") + '<span>' + (LANG === "es" ? "Gasto" : "Expense") + '</span></button><button class="hero-action" data-action="nuevoMovimiento" data-id="ingreso">' + icon("plus") + '<span>' + (LANG === "es" ? "Ingreso" : "Income") + '</span></button></div>';
     html += '</div>';
+    html += renderApkNuevaPanel();
     html += renderNotasPanel();
     html += renderCuentasPanel();
     if (necesitaRespaldo() || (state.respaldoMsg && state.activeTab === "inicio")) {
@@ -1170,7 +1200,8 @@ function renderApp() {
         const usoNivel = uso === null ? "verde" : uso < 30 ? "verde" : uso < 70 ? "amarillo" : "rojo";
         const liab = c.liab_apr != null || c.liab_pago_minimo != null ? { apr: c.liab_apr, pago_minimo: c.liab_pago_minimo, fecha_limite: c.liab_fecha_limite } : null;
         const exp = !!expandedCloudCards[c.account_id];
-        let h = '<button type="button" class="cc-card' + (exp ? " expanded" : "") + '" data-action="toggleCardNube" data-id="' + esc(c.account_id) + '" style="background:' + ccGrads[ccIdx % ccGrads.length] + ';z-index:' + (exp ? 9 : group.length - ccIdx) + ';" aria-expanded="' + (exp ? "true" : "false") + '">';
+        const ccColor = colorCuenta(c);
+        let h = '<button type="button" class="cc-card' + (exp ? " expanded" : "") + (ccColor && colorEsClaro(ccColor) ? " cc-light" : "") + '" data-action="toggleCardNube" data-id="' + esc(c.account_id) + '" style="background:' + (ccColor ? degradadoCuenta(ccColor) : ccGrads[ccIdx % ccGrads.length]) + ';z-index:' + (exp ? 9 : group.length - ccIdx) + ';" aria-expanded="' + (exp ? "true" : "false") + '">';
         h += '<div class="cc-top"><span class="cc-bank">' + esc(c.name || t("cardNombrePh")) + '</span>' + (uso !== null ? '<span class="status-pill ' + usoNivel + '">' + Math.round(uso) + '%</span>' : "") + '</div>';
         h += '<div class="cc-mid"><span class="cc-chip"></span><svg class="cc-wave" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M5 7a7 7 0 0 1 0 6M9 5a10 10 0 0 1 0 10M13 3a13.5 13.5 0 0 1 0 14"/></svg></div>';
         h += '<div class="cc-number">\u2022\u2022\u2022\u2022&nbsp;&nbsp;\u2022\u2022\u2022\u2022&nbsp;&nbsp;\u2022\u2022\u2022\u2022&nbsp;&nbsp;' + (c.mask ? esc(c.mask) : "\u2022\u2022\u2022\u2022") + '</div>';

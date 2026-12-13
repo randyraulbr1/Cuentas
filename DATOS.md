@@ -23,6 +23,7 @@ Restaurar un respaldo reemplaza todos los datos del perfil activo.
 | `liab_apr`, `liab_pago_minimo` | número o null | APR y pago mínimo |
 | `liab_fecha_limite` | `"AAAA-MM-DD"` o null | próximo pago |
 | `dia_pago` | número 1–31 o null | día de pago de la tarjeta |
+| `color` | `"#RRGGBB"`, opcional | color de la tarjeta o cuenta; sin él se usa el color de siempre (v191) |
 
 ## Movimientos (`datos.movimientos`)
 

@@ -36,6 +36,11 @@ import java.util.concurrent.Executor;
 
 public class MainActivity extends FragmentActivity {
     private static final String APP_URL = "https://randyraulbr1.github.io/Cuentas/?app=android";
+    // Version nativa que ve la pagina (UA "305SaveAndroid/x.y"). El bot del APK la copia a
+    // downloads/apk-version.json para que la app sepa cuando hay un APK nuevo.
+    private static final String NATIVE_VERSION = "0.6";
+    private static final String UPDATE_APK_URL = "https://randyraulbr1.github.io/Cuentas/downloads/305-Save-prueba.apk";
+    private static final String UPDATE_FILE = "305-Save-actualizacion.apk";
     private static final String PREFS = "save305_secure_local";
     private static final String KEY_PIN = "pin_hash_v1";
     private static final String KEY_BIOMETRIC = "biometric_enabled";
@@ -70,6 +75,10 @@ public class MainActivity extends FragmentActivity {
     private volatile int changeStage = 0;
     private static final int FILE_CHOOSER_REQUEST = 4305;
     private ValueCallback<Uri[]> fileCallback;
+    // Actualizacion del APK desde dentro de la app (0.6)
+    private long updateDownloadId = -1;
+    private boolean installAfterPermission = false;
+    private android.content.BroadcastReceiver downloadReceiver;
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -93,6 +102,7 @@ public class MainActivity extends FragmentActivity {
             showUnlock();
             root.postDelayed(this::tryBiometricAutomatically, 250);
         }
+        registerDownloadReceiver();
     }
 
     private boolean hasPin() {
@@ -427,7 +437,7 @@ public class MainActivity extends FragmentActivity {
         settings.setJavaScriptCanOpenWindowsAutomatically(true);
         settings.setMediaPlaybackRequiresUserGesture(true);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        settings.setUserAgentString(settings.getUserAgentString() + " 305SaveAndroid/0.5");
+        settings.setUserAgentString(settings.getUserAgentString() + " 305SaveAndroid/" + NATIVE_VERSION);
         webView.addJavascriptInterface(new AndroidBridge(), "AndroidBridge");
 
         CookieManager cookies = CookieManager.getInstance();
@@ -555,6 +565,100 @@ public class MainActivity extends FragmentActivity {
         } catch (Exception ignored) {}
     }
 
+    /* ---------- Actualizar el APK desde la app ---------- */
+    private boolean canInstallPackages() {
+        return android.os.Build.VERSION.SDK_INT < 26 || getPackageManager().canRequestPackageInstalls();
+    }
+
+    private void beginUpdate() {
+        if (updateDownloadId != -1) { notifyUpdate("descargando"); return; }
+        if (!canInstallPackages()) {
+            installAfterPermission = true;
+            notifyUpdate("permiso");
+            try {
+                startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:" + getPackageName())));
+            } catch (Exception e) {
+                installAfterPermission = false;
+                notifyUpdate("error");
+            }
+            return;
+        }
+        startUpdateDownload();
+    }
+
+    private void startUpdateDownload() {
+        try {
+            java.io.File dir = getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS);
+            if (dir != null) {
+                java.io.File old = new java.io.File(dir, UPDATE_FILE);
+                if (old.exists()) old.delete();
+            }
+            android.app.DownloadManager dm = (android.app.DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+            android.app.DownloadManager.Request req = new android.app.DownloadManager.Request(
+                Uri.parse(UPDATE_APK_URL + "?t=" + System.currentTimeMillis()));
+            req.setTitle("305 Save");
+            req.setDescription("Descargando la versi\u00f3n nueva");
+            req.setMimeType("application/vnd.android.package-archive");
+            req.setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE);
+            req.setDestinationInExternalFilesDir(this, android.os.Environment.DIRECTORY_DOWNLOADS, UPDATE_FILE);
+            updateDownloadId = dm.enqueue(req);
+            notifyUpdate("descargando");
+        } catch (Exception e) {
+            updateDownloadId = -1;
+            notifyUpdate("error");
+        }
+    }
+
+    private void registerDownloadReceiver() {
+        downloadReceiver = new android.content.BroadcastReceiver() {
+            @Override public void onReceive(Context context, Intent intent) {
+                long id = intent.getLongExtra(android.app.DownloadManager.EXTRA_DOWNLOAD_ID, -1);
+                if (id == -1 || id != updateDownloadId) return;
+                updateDownloadId = -1;
+                onUpdateDownloaded(id);
+            }
+        };
+        android.content.IntentFilter filter = new android.content.IntentFilter(android.app.DownloadManager.ACTION_DOWNLOAD_COMPLETE);
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(downloadReceiver, filter, Context.RECEIVER_EXPORTED);
+            else registerReceiver(downloadReceiver, filter);
+        } catch (Exception e) { downloadReceiver = null; }
+    }
+
+    private void onUpdateDownloaded(long id) {
+        android.app.DownloadManager dm = (android.app.DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+        boolean ok = false;
+        android.database.Cursor c = null;
+        try {
+            c = dm.query(new android.app.DownloadManager.Query().setFilterById(id));
+            if (c != null && c.moveToFirst()) {
+                int col = c.getColumnIndex(android.app.DownloadManager.COLUMN_STATUS);
+                ok = col >= 0 && c.getInt(col) == android.app.DownloadManager.STATUS_SUCCESSFUL;
+            }
+        } catch (Exception ignored) {
+        } finally { if (c != null) c.close(); }
+        java.io.File dir = getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS);
+        java.io.File apk = dir == null ? null : new java.io.File(dir, UPDATE_FILE);
+        if (!ok || apk == null || !apk.exists() || apk.length() < 1024) { notifyUpdate("error"); return; }
+        try {
+            Uri uri = androidx.core.content.FileProvider.getUriForFile(this, getPackageName() + ".updates", apk);
+            Intent install = new Intent(Intent.ACTION_VIEW);
+            install.setDataAndType(uri, "application/vnd.android.package-archive");
+            install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(install);
+            notifyUpdate("instalando");
+        } catch (Exception e) {
+            notifyUpdate("error");
+        }
+    }
+
+    private void notifyUpdate(String estado) {
+        if (webView == null) return;
+        webView.post(() -> webView.evaluateJavascript(
+            "window.onAndroidUpdate && window.onAndroidUpdate('" + estado + "')", null));
+    }
+
     private String sha256(String value) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
@@ -622,6 +726,11 @@ public class MainActivity extends FragmentActivity {
     @Override protected void onResume() {
         super.onResume();
         if (webView != null) { webView.onResume(); webView.resumeTimers(); }
+        if (installAfterPermission) {
+            installAfterPermission = false;
+            if (canInstallPackages()) startUpdateDownload();
+            else notifyUpdate("sinPermiso");
+        }
     }
 
     @Override protected void onPause() {
@@ -630,6 +739,7 @@ public class MainActivity extends FragmentActivity {
     }
 
     @Override protected void onDestroy() {
+        if (downloadReceiver != null) { try { unregisterReceiver(downloadReceiver); } catch (Exception ignored) {} downloadReceiver = null; }
         if (webView != null) { webView.loadUrl("about:blank"); webView.destroy(); }
         super.onDestroy();
     }
@@ -642,6 +752,22 @@ public class MainActivity extends FragmentActivity {
         @JavascriptInterface
         public void requestChangePin() {
             runOnUiThread(MainActivity.this::startChangePin);
+        }
+
+        /*
+         * Baja el APK nuevo de 305 Save y abre el instalador de Android.
+         * Solo baja el archivo fijo de la pagina de 305 Save; Android pide
+         * confirmar la instalacion y los datos se quedan.
+         */
+        @JavascriptInterface
+        public void installUpdate() {
+            if (!unlocked || changeStage != 0 || !currentPageUrl.startsWith(APP_ORIGIN_PREFIX)) return;
+            runOnUiThread(MainActivity.this::beginUpdate);
+        }
+
+        @JavascriptInterface
+        public String nativeVersion() {
+            return NATIVE_VERSION;
         }
 
         /*
