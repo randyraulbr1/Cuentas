@@ -14,6 +14,31 @@ function saldoDebitoBanco() {
   }, 0);
 }
 
+/* v192: bloque "Deudas" de Inicio: total de tarjetas y cada tarjeta con su balance.
+   No incluye préstamos a plazos. */
+function renderDeudasPanel(total) {
+  const es = LANG === "es";
+  const locales = localCreditCards();
+  const filas = locales.length > 0
+    ? locales.map((c) => ({ id: c.account_id, nombre: c.name || cuentaTipoLabel("credito"), mask: c.mask, saldo: Math.max(toNum(c.balance_current), 0), color: colorCuenta(c), local: true }))
+    : state.cards.map((c) => ({ id: c.id, nombre: c.nombre || (es ? "Tarjeta" : "Card"), mask: "", saldo: Math.max(toNum(c.saldo), 0), color: "", local: false }));
+  let h = '<div class="panel" id="deudas-panel"><div class="panel-head-row"><h2 style="margin-bottom:0;">' + t("deudasLbl") + '</h2><b class="acc-amt' + (total > 0 ? " neg" : "") + '">' + (total > 0 ? "\u2212" : "") + sym() + fmt0(total) + '</b></div>';
+  if (filas.length === 0) {
+    h += '<p class="hint" style="margin:8px 0 0;">' + (es ? "No tienes tarjetas de crédito registradas." : "You have no credit cards added.") + '</p>';
+  } else {
+    filas.forEach((f) => {
+      const tag = f.local ? 'button type="button"' : 'div';
+      h += '<' + tag + ' class="acc-row"' + (f.local ? ' data-action="editarCuenta" data-id="' + esc(f.id) + '"' : "") + '>';
+      h += '<span class="acc-ico"' + (f.color ? ' style="background:' + degradadoCuenta(f.color) + ';color:' + (colorEsClaro(f.color) ? "#111" : "#fff") + ';"' : "") + '>' + icon("card") + '</span>';
+      h += '<span class="acc-info"><b>' + esc(f.nombre) + (f.mask ? ' <small>••' + esc(f.mask) + '</small>' : "") + '</b></span>';
+      h += '<span class="acc-amt' + (f.saldo > 0 ? " neg" : "") + '">' + (f.saldo > 0 ? "\u2212" : "") + sym() + fmt2(f.saldo) + '</span>';
+      h += '</' + (f.local ? "button" : "div") + '>';
+    });
+  }
+  h += '</div>';
+  return h;
+}
+
 /* v191: aviso de APK nuevo (solo en la app de Android). */
 function renderApkNuevaPanel() {
   if (!state.apkNueva) return "";
@@ -816,15 +841,18 @@ function renderApp() {
     const deudaTarjetas = tarjetasReales.length > 0
       ? tarjetasReales.reduce((sum, card) => sum + Math.max(toNum(card.balance_current), 0), 0)
       : t2.totalDeuda;
-    /* v190: el patrimonio neto es solo cuentas (débito + ahorro) menos tarjetas.
-       Los préstamos a plazos (como el del carro) van aparte, en Pagos. */
-    const patrimonioNeto = debitoBanco + ahorroTotal - deudaTarjetas;
+    /* v192: en lugar del patrimonio neto, dos bloques. "En la mano" suma débito,
+       ahorro y efectivo sin restar nada. "Deudas" muestra las tarjetas.
+       Los préstamos a plazos (como el del carro) no entran: siguen en Pagos. */
+    const enLaMano = debitoBanco + ahorroTotal;
     html += '<div class="hero-card">';
-    html += '<span class="hero-lbl">' + t("patrimonioNetoLbl") + '</span>';
-    html += '<div class="hero-val' + (patrimonioNeto < 0 ? " neg" : "") + '">' + (patrimonioNeto < 0 ? "\u2212" : "") + sym() + fmt0(Math.abs(patrimonioNeto)) + '</div>';
-    html += '<div class="hero-sub"><span>' + t("disponibleHoyLbl") + '</span><b>' + sym() + fmt0(debitoBanco) + '</b></div>';
+    html += '<span class="hero-lbl">' + t("enLaManoLbl") + '</span>';
+    html += '<div class="hero-val">' + sym() + fmt0(enLaMano) + '</div>';
+    html += '<div class="hero-sub"><span>' + t("debitoLbl") + '</span><b>' + sym() + fmt0(debitoBanco) + '</b></div> ';
+    html += '<div class="hero-sub"><span>' + (LANG === "es" ? "Ahorro y efectivo" : "Savings and cash") + '</span><b>' + sym() + fmt0(ahorroTotal) + '</b></div>';
     html += '<div class="hero-actions"><button class="hero-action" data-action="nuevoMovimiento" data-id="gasto">' + icon("plus") + '<span>' + (LANG === "es" ? "Gasto" : "Expense") + '</span></button><button class="hero-action" data-action="nuevoMovimiento" data-id="ingreso">' + icon("plus") + '<span>' + (LANG === "es" ? "Ingreso" : "Income") + '</span></button></div>';
     html += '</div>';
+    html += renderDeudasPanel(deudaTarjetas);
     html += renderApkNuevaPanel();
     html += renderNotasPanel();
     html += renderCuentasPanel();
