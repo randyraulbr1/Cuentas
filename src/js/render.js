@@ -787,8 +787,9 @@ function renderApp() {
     const deudaTarjetas = tarjetasReales.length > 0
       ? tarjetasReales.reduce((sum, card) => sum + Math.max(toNum(card.balance_current), 0), 0)
       : t2.totalDeuda;
-    const deudaPrestamos = state.loans.reduce((sum, loan) => sum + Math.max(toNum(loan.saldoTotal), 0), 0);
-    const patrimonioNeto = debitoBanco + ahorroTotal - deudaTarjetas - deudaPrestamos;
+    /* v190: el patrimonio neto es solo cuentas (débito + ahorro) menos tarjetas.
+       Los préstamos a plazos (como el del carro) van aparte, en Pagos. */
+    const patrimonioNeto = debitoBanco + ahorroTotal - deudaTarjetas;
     html += '<div class="hero-card">';
     html += '<span class="hero-lbl">' + t("patrimonioNetoLbl") + '</span>';
     html += '<div class="hero-val' + (patrimonioNeto < 0 ? " neg" : "") + '">' + (patrimonioNeto < 0 ? "\u2212" : "") + sym() + fmt0(Math.abs(patrimonioNeto)) + '</div>';
